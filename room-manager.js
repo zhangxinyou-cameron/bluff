@@ -52,9 +52,13 @@ class RoomManager {
     if(typeof code!=='string'||!/^\d{6}$/.test(code)){send(ws,{type:'error',message:'请输入6位数字房间号'});return;}
     let room=this.games.get(code),person,rejoined=false;
     const leagueMatch=room?.leagueMatch||this.leagues?.matchForCode(code);
+    const targetMatch=data.leagueMatchId;
+    if(targetMatch!==undefined&&(!leagueMatch||leagueMatch.id!==targetMatch||(room&&!room.leagueMatch))){
+      send(ws,{type:'error',message:'比赛房已关闭或已变更，请返回联赛查看'});return;
+    }
     const uid=ws.uid;
     const matchesIdentity=person=>!uid||person.uid===uid;
-    if(leagueMatch&&room?.game?.phase!=='tournament_over'){
+    if(leagueMatch&&(targetMatch!==undefined||room?.game?.phase!=='tournament_over')){
       try{
         this.leagues.admit(leagueMatch,uid);
         if(!room&&leagueMatch.owner!==uid)throw new Error('等待本场房主打开比赛房');

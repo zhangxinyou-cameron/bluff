@@ -106,7 +106,8 @@ class Leagues {
     const match = this.stats.matches.get(id);
     if (!match?.leagueCode || !active(match)) throw error(404, '比赛房已关闭');
     this.admit(match, uid);
-    return { code: match.code, host: match.owner === uid };
+    return { code: match.code, host: match.owner === uid,
+      league: { id: match.id, code: match.leagueCode, name: match.name } };
   }
 
   admit(match, uid) {

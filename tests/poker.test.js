@@ -29,7 +29,7 @@ function page(baseUrl, hash = '', Socket = AuthenticatedSocket) {
   const location = new URL(baseUrl + hash);
   const context = vm.createContext({
     PokerEngine: require('../public/poker-engine'),
-    WebSocket: Socket, location,
+    WebSocket: Socket, location, URLSearchParams,
     document: {
       addEventListener(name, callback){ if (name === 'DOMContentLoaded') documentReady = callback; },
       getElementById(id) {

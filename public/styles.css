@@ -44,6 +44,27 @@ input::placeholder { color: #819087; }
 .league-wait-header div { min-width:0; display:grid; gap:4px; overflow-wrap:anywhere; }
 .league-wait-header small { color:var(--gold); }
 .league-wait-header a { flex:none; text-decoration:none; }
+.league-entry { display:none; }
+.entering-league .league-entry {
+  display:block;
+  width:min(100%, 520px);
+  margin:clamp(24px, 7vh, 64px) auto;
+  padding:clamp(18px, 4vw, 28px);
+  border:1px solid #536552;
+  border-radius:14px;
+  background:#14251e;
+}
+.entering-league :is(#homeScreen, #waitScreen, #playWorkspace, #sessionToolbar, #connectionBanner, #positionGuide) {
+  display:none !important;
+}
+.league-entry h1 { margin:0 0 16px; font-size:22px; color:var(--gold); }
+.league-entry-details { display:grid; grid-template-columns:minmax(0, 1fr) 6em; gap:12px; margin:0; }
+.league-entry-details dt { color:var(--muted); font-size:12px; }
+.league-entry-details dd { min-height:1.5em; margin:4px 0 0; overflow-wrap:anywhere; }
+#leagueEntryCode { font-variant-numeric:tabular-nums; }
+#leagueEntryStatus { min-height:3em; margin:16px 0; color:var(--muted); line-height:1.5; }
+.league-entry-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.league-entry-actions .sound-button { display:inline-flex; align-items:center; min-height:44px; text-decoration:none; }
 .league-ready-state { color:var(--gold); font-size:12px; text-align:center; margin:0; }
 .wait-screen[data-league] .settings-panel { order:1; margin-top:16px; }
 .wait-screen[data-league] .seats { margin-bottom:12px; }

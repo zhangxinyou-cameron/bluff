@@ -140,8 +140,10 @@ async function identityHttp(req, res, access, accounts, stats, leagues, rooms, r
         }
       }
       json(res, result);
-    } else if (url.searchParams.has('match')) json(res, leagues.matchView(url.searchParams.get('match'), uid));
-    else if (url.searchParams.has('code')) {
+    } else if (url.searchParams.has('match')) {
+      const table = leagues.matchView(url.searchParams.get('match'), uid);
+      json(res, { ...table, profile: profile(accounts.byUid.get(uid)), leagues: true });
+    } else if (url.searchParams.has('code')) {
       const league = leagues.league(url.searchParams.get('code'), uid);
       json(res, leagues.detail(league, uid, code => rooms.games.get(code), url.searchParams.get('since')));
     }

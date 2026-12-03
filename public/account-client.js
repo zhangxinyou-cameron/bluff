@@ -1,7 +1,7 @@
 (() => {
-  async function request(url, data) {
-    const response = await fetch(url, data === undefined ? undefined : {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+  async function request(url, data, options = {}) {
+    const response = await fetch(url, data === undefined ? options : {
+      ...options, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(payload.message || '连接失败，请稍后重试'), { status: response.status });

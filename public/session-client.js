@@ -2,6 +2,8 @@
 (() => {
   'use strict';
   const node=id=>document.getElementById(id);
+  const leagueMatchId=new URLSearchParams(location.search).get('leagueMatch');
+  let leagueEntryPending=leagueMatchId!==null,leagueEntrySlowTimer=null;
   let identity=null;
   let entry=null,lastSnapshot=null,lastVersion=-1,clockOffset=0,lastReceived=0,lastPing=0,retry=0,reconnectTimer=null,watchdog=null,renderTimer=null;
   let intentional=false,stopped=false,sequence=0,eventId=0,paintKey='',animationKey='',pending=null,historyLimit=100;
@@ -21,6 +23,12 @@
   function status(text,kind='recovering'){
     const banner=node('connectionBanner');banner.hidden=false;banner.dataset.state=kind;node('connectionText').textContent=text;
     node('reconnectBtn').textContent=kind==='expired'?'重新登录 / 载入':'重新同步';
+    if(!leagueEntryPending||kind==='ok')return;
+    node('leagueEntryStatus').textContent=text;
+    if(kind==='error'||kind==='expired'){
+      node('leagueEntryTitle').textContent='暂时无法进入比赛房';
+      node('leagueEntryRetry').hidden=false;
+    }
   }
   function raw(data){if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
   function sync(){if(ws?.readyState===WebSocket.OPEN)raw({type:'sync',afterEvent:eventId});else connect();}
@@ -57,6 +65,16 @@
   }
   function snapshot(data){
     if(data.version<lastVersion)return;
+    if(leagueEntryPending&&(
+      data.roomCode!==entry?.roomCode||data.league?.id!==leagueMatchId||
+      !data.settings||!Array.isArray(data.seats)||(!data.game&&!data.waiting)
+    )){
+      stopped=true;
+      clearTimeout(connectionTimer);
+      status('比赛房状态未能同步，请重试或返回联赛。','error');
+      ws.close();
+      return;
+    }
     const previous=lastSnapshot?.game;
     const liveActions=wsConnected&&lastSnapshot?.roomCode===data.roomCode&&previous&&previous.handNumber===data.game?.handNumber&&!document.hidden
       ?(data.events||[]).filter(event=>event.kind==='action'&&event.hand===previous.handNumber&&!seen.has(event.id)&&data.serverTime-event.time<2000)
@@ -79,7 +97,16 @@
   }
   function paint(force=false){
     if(rendering)return;rendering=true;
-    try{draw(force);renderErrors=0;}catch(error){
+    try{
+      draw(force);
+      renderErrors=0;
+      if(leagueEntryPending&&wsConnected&&lastSnapshot&&!stopped){
+        leagueEntryPending=false;
+        clearTimeout(connectionTimer);
+        clearTimeout(leagueEntrySlowTimer);
+        document.documentElement.classList.remove('entering-league');
+      }
+    }catch(error){
       console.error('Display recovery:',error.message);renderErrors++;wsConnected=false;
       if(renderErrors>=3){stopped=true;closeDecision();status('界面异常未能自动恢复，请重新载入；服务器仍保留席位','expired');}
       else{status('界面异常，正在读取完整状态');raw({type:'sync',afterEvent:eventId});}
@@ -290,8 +317,11 @@
     let data;try{data=JSON.parse(event.data);}catch(_){recover('收到异常数据，正在重新同步');return;}
     try{
       if(data.type==='joined'){
-        entry={roomCode:data.roomCode,resumeToken:data.resumeToken,isHost:data.isHost};roomCode=data.roomCode;isHost=data.isHost;mySeatId=data.seatId;sequence=Math.max(sequence,data.commandSeq||0);save();
-        clearTimeout(connectionTimer);return;
+        entry={roomCode:data.roomCode,resumeToken:data.resumeToken,isHost:data.isHost};
+        roomCode=data.roomCode;isHost=data.isHost;mySeatId=data.seatId;sequence=Math.max(sequence,data.commandSeq||0);save();
+        if(leagueEntryPending)status('已连接，正在同步座位和比赛规则…');
+        else clearTimeout(connectionTimer);
+        return;
       }
       if(data.type==='snapshot'){snapshot(data);return;}
       if(data.type==='history'){addEvents(data.events);if(data.hasMore)raw({type:'history',afterEvent:eventId});return;}
@@ -308,14 +338,19 @@
       }
       if(data.type==='error'||data.type==='roomClosed'||data.type==='kicked'){
         stopped=true;intentional=true;wsConnected=false;clearTimeout(reconnectTimer);window.RiverTable?.stop();
+        clearTimeout(connectionTimer);
         closeBank();closeDecision();
         const code=entry?.roomCode||roomCode;
         if(data.fatal||data.type==='roomClosed'||data.type==='kicked'){
           try{const registry=readRegistry();delete registry[code];if(data.type==='kicked'&&data.rejoinToken)registry[code]={roomCode:code,isHost:false,rejoinToken:data.rejoinToken,updatedAt:Date.now()};localStorage.setItem(registryKey,JSON.stringify(registry));}catch(_){}
         }
+        if(leagueMatchId!==null){
+          leagueEntryPending=true;
+          document.documentElement.classList.add('entering-league');
+        }
         status(data.message,'error');setConnectionStatus(data.message,true);document.querySelector('.subtitle').textContent=data.message;
         if(data.fatal||data.type==='roomClosed'||data.type==='kicked'){entry=null;save();}
-        if(data.type==='kicked'){
+        if(data.type==='kicked'&&!leagueEntryPending){
           // Removing the link prevents reload from submitting an automatic join.
           history.replaceState(null,'',location.pathname+location.search);g=null;clientGameState=null;pending=null;actionPending=false;bankPending=false;mySeatId=-1;seats=[];
           node('homeScreen').style.display='';node('waitScreen').style.display='none';node('gameScreen').style.display='none';node('resultScreen').style.display='none';node('sessionToolbar').hidden=true;node('activityPanel').hidden=true;node('positionGuide').hidden=true;
@@ -335,7 +370,7 @@
     intentional=false;wsConnected=false;closeDecision();
     const socket=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host);ws=socket;socket.binaryType='arraybuffer';lastReceived=Date.now();
     status(retry?'正在重连并核对牌局…':'正在连接服务器…');
-    socket.onopen=()=>{if(ws!==socket)return;raw({type:'joinRoom',roomCode:entry.roomCode,name:myName,avatar:window.RiverAvatars?.read(),seatId:entry.isHost?0:-1,resumeToken:entry.resumeToken,rejoinToken:entry.rejoinToken,clientId,afterEvent:eventId});};
+    socket.onopen=()=>{if(ws!==socket)return;raw({type:'joinRoom',roomCode:entry.roomCode,leagueMatchId:leagueMatchId??undefined,name:myName,avatar:window.RiverAvatars?.read(),seatId:entry.isHost?0:-1,resumeToken:entry.resumeToken,rejoinToken:entry.rejoinToken,clientId,afterEvent:eventId});};
     socket.onmessage=event=>{if(ws===socket)receive(event);};
     socket.onerror=()=>{if(ws===socket)status('网络暂不可用，正在自动恢复连接');};
     socket.onclose=event=>{
@@ -411,6 +446,7 @@
     const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=`牌局-${roomCode}-记录.txt`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   node('reconnectBtn').onclick=()=>{if(stopped){const saved=readRegistry()[roomCode];if(saved?.rejoinToken){begin(roomCode,false);return;}location.reload();return;}lastReceived=0;recover('正在手动同步最新状态…');};
+  node('leagueEntryRetry').onclick=()=>location.reload();
   document.addEventListener('close',event=>{
     if(event.target===node('bankDialog')&&!event.target.open)autoBankHand=null;
     if(decisionTarget&&event.target.id===decisionDialogs[decisionTarget.action]&&!event.target.open)decisionTarget=null;
@@ -432,22 +468,56 @@
   renderTimer=setInterval(()=>{if(!document.hidden)paint();},80);
   const previousLoad=window.onload;
   window.onload=null;
-  document.addEventListener('DOMContentLoaded',async()=>{
+  function setIdentity(value){
+    identity=value;
+    if(!identity.profile)return;
+    const {uid,name,avatar}=identity.profile;
     try{
-      identity=await window.RiverAccount.request('/api/me');
-      if(identity.profile){
-        const previousUid=localStorage.getItem('river_profile_uid');
-        if(previousUid&&previousUid!==identity.profile.uid){sessionStorage.removeItem(storageKey);localStorage.removeItem(registryKey);}
-        localStorage.setItem('river_profile_uid',identity.profile.uid);
-        localStorage.setItem('starstone_name',identity.profile.name);
-        myName=identity.profile.name;node('nameInput').value=myName;window.RiverAvatars.save(identity.profile.avatar);
-        node('homeAccountLinks').hidden=false;node('homeLeagues').hidden=!identity.leagues;
+      const previousUid=localStorage.getItem('river_profile_uid');
+      if(previousUid&&previousUid!==uid){
+        sessionStorage.removeItem(storageKey);
+        localStorage.removeItem(registryKey);
       }
-      const leagueMatch=new URLSearchParams(location.search).get('leagueMatch');
-      if(leagueMatch){
-        const table=await window.RiverAccount.request('/api/league?match='+encodeURIComponent(leagueMatch));
-        history.replaceState(null,'',location.pathname);begin(table.code,table.host,true);return;
+      localStorage.setItem('river_profile_uid',uid);
+      localStorage.setItem('starstone_name',name);
+      window.RiverAvatars.save(avatar);
+    }catch(_){}
+    myName=name;
+    node('nameInput').value=name;
+    node('homeAccountLinks').hidden=false;
+    node('homeLeagues').hidden=!identity.leagues;
+  }
+  async function enterLeagueMatch(){
+    leagueEntrySlowTimer=setTimeout(()=>{node('leagueEntryRetry').hidden=false;},4000);
+    const controller=new AbortController();
+    const deadline=setTimeout(()=>controller.abort(),12000);
+    try{
+      const table=await window.RiverAccount.request('/api/league?match='+encodeURIComponent(leagueMatchId),undefined,{signal:controller.signal});
+      if(table.league?.id!==leagueMatchId||!table.profile||!/^\d{6}$/.test(table.code)){
+        status('未能取得比赛房信息，请重试或返回联赛。','error');
+        return;
       }
+      setIdentity(table);
+      node('leagueEntryName').textContent=table.league.name;
+      node('leagueEntryCode').textContent=table.code;
+      node('leagueEntryBack').href='/club.html?league='+encodeURIComponent(table.league.code);
+      entry={roomCode:table.code,isHost:table.host};
+      connect();
+    }catch(error){
+      if(error.status===401){location.reload();return;}
+      const message=controller.signal.aborted?'查询比赛房超时，请重试。':error.status?error.message:'网络连接失败，请重试。';
+      status(message,'error');
+    }finally{
+      clearTimeout(deadline);
+    }
+  }
+  document.addEventListener('DOMContentLoaded',async()=>{
+    if(leagueEntryPending){
+      await enterLeagueMatch();
+      return;
+    }
+    try{
+      setIdentity(await window.RiverAccount.request('/api/me'));
     }catch(error){
       if(error.status===401){location.reload();return;}
       status(error.message,'error');

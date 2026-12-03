@@ -174,6 +174,73 @@ async function main() {
       await idle(page);
       if (page !== tableHost) { await page.locator('#readyBtn').click(); await idle(page); }
     }
+    async function slowEntry(page, matchId, uid, isRoomHost) {
+      const target = base + '/?leagueMatch=' + matchId;
+      const matchApi = base + '/api/league?match=' + matchId;
+      const entryScript = base + '/session-client.js';
+      const loadScript = Promise.withResolvers();
+      const lookup = Promise.withResolvers();
+      const serverSnapshot = roomManager.snapshot;
+      const requests = [];
+      const record = request => {
+        const url = new URL(request.url());
+        if(url.pathname.startsWith('/api/')) requests.push(url.pathname + url.search);
+      };
+      page.on('request', record);
+      await page.route(entryScript, async route => {
+        await loadScript.promise;
+        await route.continue();
+      });
+      await page.route(matchApi, async route => {
+        await lookup.promise;
+        await route.continue();
+      });
+      roomManager.snapshot = function(room, socket) {
+        if(socket.uid !== uid || room.leagueMatch?.id !== matchId) serverSnapshot.call(this, room, socket);
+      };
+      try {
+        await page.goto(target, { waitUntil: 'commit' });
+        await page.locator('#leagueEntryTitle').filter({ hasText: '正在进入比赛房' }).waitFor();
+        for (const selector of ['#homeScreen', '#waitScreen', '#settingsPanel', '#readyBtn', '#startBtn']) {
+          assert.equal(await page.locator(selector).isVisible(), false, selector);
+        }
+        await page.locator('#leagueEntryBack').waitFor();
+        const request = page.waitForRequest(matchApi);
+        loadScript.resolve();
+        await request;
+        lookup.resolve();
+        await page.locator('#leagueEntryStatus').filter({ hasText: '正在同步座位和比赛规则' }).waitFor();
+        assert.equal(await page.locator('#leagueEntryName').textContent(), '四队短牌');
+        assert.equal(await page.locator('#leagueEntryBack').getAttribute('href'), '/club.html?league=' + code);
+        assert.equal(await page.locator('#waitScreen').isVisible(), false);
+        assert.equal(await page.locator('#settingsPanel').isVisible(), false);
+        if (!isRoomHost) {
+          await page.locator('#leagueEntryRetry').waitFor({ timeout: 6000 });
+          const socket = [...wss.clients].find(client => client.uid === uid && client.roomCode);
+          socket.terminate();
+          await page.locator('#leagueEntryStatus').filter({ hasText: '连接中断' }).waitFor();
+          await page.locator('#leagueEntryStatus').filter({ hasText: '正在同步座位和比赛规则' }).waitFor();
+          assert.equal(await page.locator('#waitScreen').isVisible(), false);
+        }
+      } finally {
+        loadScript.resolve();
+        lookup.resolve();
+        roomManager.snapshot = serverSnapshot;
+        await page.unroute(entryScript);
+        await page.unroute(matchApi);
+        page.off('request', record);
+      }
+      const room = roomManager.games.get(services.stats.matches.get(matchId).code);
+      roomManager.publish(room);
+      await idle(page);
+      await page.locator('#leagueWaitName').filter({ hasText: '四队短牌' }).waitFor();
+      assert.equal(await page.locator('#waitScreen').getAttribute('data-league'), 'true');
+      assert.equal(await page.locator('#leagueEntry').isVisible(), false);
+      assert.equal(await page.locator('#settingsPanel').isVisible(), isRoomHost);
+      assert.equal(await page.locator('#readyBtn').isVisible(), !isRoomHost);
+      assert.deepEqual(requests, ['/api/league?match=' + matchId]);
+      assert.equal(page.url(), target);
+    }
     async function takeAction(group, action, tableHost = host) {
       const room = roomManager.games.get(await tableHost.evaluate(() => roomCode));
       const before = room.game.revision;
@@ -194,8 +261,22 @@ async function main() {
     }
 
     const first = await change(host, 'open', code, { name: '四队短牌', mode: 'solo' });
-    await enter(host, first.matchId);
+    await slowEntry(host, first.matchId, uids[0], true);
+    await settings(host, 'deckModeSel', 'standard');
     await api(pages[4], '/api/league?match=invalid', null, 404);
+    await slowEntry(pages[1], first.matchId, uids[1], false);
+    await pages[1].locator('#waitRuleSummary').filter({ hasText: '52 张标准牌' }).waitFor();
+    const firstRoom = await pages[1].locator('#displayRoomCode').textContent();
+    await pages[1].reload();
+    await idle(pages[1]);
+    assert.equal(await pages[1].locator('#displayRoomCode').textContent(), firstRoom);
+    assert.equal(new URL(pages[1].url()).searchParams.get('leagueMatch'), first.matchId);
+    await pages[1].goto(base + '/?leagueMatch=invalid');
+    await pages[1].locator('#leagueEntryStatus').filter({ hasText: '比赛房已关闭' }).waitFor();
+    assert.equal(await pages[1].locator('#waitScreen').isVisible(), false);
+    assert.equal(await pages[1].evaluate(() => wsConnected), false);
+    await pages[1].locator('#leagueEntryRetry').click();
+    await pages[1].locator('#leagueEntryStatus').filter({ hasText: '比赛房已关闭' }).waitFor();
     await enter(pages[1], first.matchId);
     await enter(pages[4], first.matchId);
     await host.locator('#leagueReadyState').filter({ hasText: '全员已准备' }).waitFor();
@@ -464,6 +545,29 @@ async function main() {
     assert.equal(soloReport.players.length,2);
     roomManager.check(soloRoom);
     const interrupted = await change(pages[2], 'open', solo.code);
+    const interruptedApi = base + '/api/league?match=' + interrupted.matchId;
+    const captured = Promise.withResolvers();
+    const resumeLookup = Promise.withResolvers();
+    const matchHost = pages[2];
+    await matchHost.route(interruptedApi, async route => {
+      const response = await route.fetch();
+      captured.resolve(await response.json());
+      await resumeLookup.promise;
+      await route.fulfill({ response });
+    });
+    try {
+      await matchHost.goto(base + '/?leagueMatch=' + interrupted.matchId, { waitUntil: 'domcontentloaded' });
+      const table = await captured.promise;
+      assert.equal(table.host, true);
+      await change(matchHost, 'cancel', solo.code);
+      resumeLookup.resolve();
+      await matchHost.locator('#leagueEntryStatus').filter({ hasText: '比赛房已关闭或已变更' }).waitFor();
+      assert.equal(await matchHost.locator('#waitScreen').isVisible(), false);
+      assert.equal(roomManager.games.has(table.code), false);
+    } finally {
+      resumeLookup.resolve();
+      await matchHost.unroute(interruptedApi);
+    }
 
     for (const room of roomManager.games.values()) roomManager.closeRoom(room.code);
     services = configureIdentity(root, false);
@@ -517,7 +621,7 @@ async function main() {
     assert.equal(services.stats.matches.has(second.id), false);
     assert.equal(services.stats.matches.has(soloMatch.matchId), true);
     assert.deepEqual(errors, []);
-    console.log('League browser passed: five accounts, season dashboard, team flags, three matches, late entry, UID return, bot removal, rankings and archive deletion.');
+    console.log('League browser passed: first paint, slow entry, reconnect, refresh, invalid and cancelled links, five accounts, three matches, rankings and archive deletion.');
   } finally {
     await browser?.close();
     for (const ws of wss.clients) ws.terminate();

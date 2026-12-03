@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#101b17">
 <title>THE RIVER · 河岸牌室</title>
+<script>
+  if (new URLSearchParams(location.search).has('leagueMatch')) document.documentElement.classList.add('entering-league');
+</script>
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/table-layout.css">
 <link rel="stylesheet" href="/social.css">
@@ -97,6 +100,19 @@
 <div id="turnNotice" class="turn-notice" popover="manual" hidden role="status" aria-live="assertive" aria-atomic="true"><span class="turn-notice-mark" aria-hidden="true">♠</span><div><span class="turn-notice-eyebrow">YOUR TURN</span><strong>轮到你了</strong><span id="turnNoticeDetail" class="turn-notice-detail"></span></div><span id="turnNoticeSeconds" class="turn-notice-seconds"></span></div>
 <details id="positionGuide" class="position-guide" hidden><summary>本桌位置与行动顺序</summary><div id="positionGuideContent"></div></details>
 <div class="container">
+
+  <section id="leagueEntry" class="league-entry" aria-labelledby="leagueEntryTitle">
+    <h1 id="leagueEntryTitle">正在进入比赛房</h1>
+    <dl class="league-entry-details">
+      <div><dt>比赛</dt><dd id="leagueEntryName">—</dd></div>
+      <div><dt>房间号</dt><dd id="leagueEntryCode">—</dd></div>
+    </dl>
+    <p id="leagueEntryStatus" role="status">正在确认比赛和账号信息…</p>
+    <div class="league-entry-actions">
+      <a id="leagueEntryBack" class="sound-button" href="/club.html">返回联赛</a>
+      <button id="leagueEntryRetry" class="sound-button" type="button" hidden>重试</button>
+    </div>
+  </section>
 
   <!-- 首页 -->
   <div id="homeScreen" class="home-screen">
