@@ -2,14 +2,13 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { spawn } = require('child_process');
 const { once } = require('node:events');
 const { gzip } = require('node:zlib');
 const { promisify } = require('node:util');
 const { WebSocketServer } = require('ws');
 const { AccessControl, promptStartupPassword } = require('./access');
 const { RoomManager } = require('./room-manager');
-const { findCloudflared } = require('./tunnel');
+const { findCloudflared, startQuickTunnel } = require('./tunnel');
 const { Accounts } = require('./accounts');
 const { MatchStats } = require('./match-stats');
 const { Leagues } = require('./leagues');
@@ -208,31 +207,6 @@ function startTunnel(port) {
     return;
   }
 
-  const args = ['tunnel', '--url', `http://localhost:${port}`];
-  const proc = spawn(exePath, args, { windowsHide:true, stdio: ['ignore', 'pipe', 'pipe'] });
-
-  let publicUrl = null;
-  proc.on('error',error=>console.log('  公网隧道程序启动失败：'+error.message+'；请检查程序路径和运行权限。'));
-  proc.on('exit',code=>{if(!publicUrl)console.log('  公网隧道程序已退出（'+code+'），尚未生成地址；请检查网络后重启服务器。');});
-
-  proc.stdout.on('data', (data) => {
-    const text = data.toString();
-    const match = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-    if (match && !publicUrl) {
-      publicUrl = match[0];
-      printPublicUrl(publicUrl);
-    }
-  });
-
-  proc.stderr.on('data', (data) => {
-    const text = data.toString();
-    const match = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-    if (match && !publicUrl) {
-      publicUrl = match[0];
-      printPublicUrl(publicUrl);
-    }
-  });
-
   function printPublicUrl(url) {
     console.log('');
     console.log('==================================================');
@@ -242,8 +216,15 @@ function startTunnel(port) {
     console.log('');
   }
 
-  process.on('exit', () => { try { proc.kill(); } catch(e){} });
-  process.on('SIGINT', () => { try { proc.kill(); } catch(e){} process.exit(0); });
+  const stop = startQuickTunnel(exePath, port, { onReady: printPublicUrl });
+  const interrupt = () => process.exit(0);
+  process.once('exit', stop);
+  process.once('SIGINT', interrupt);
+  server.once('close', () => {
+    process.off('exit', stop);
+    process.off('SIGINT', interrupt);
+    stop();
+  });
 }
 
 function configureIdentity(root, enableLeagues=true) {

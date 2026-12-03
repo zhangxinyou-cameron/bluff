@@ -37,6 +37,8 @@ npm start
 
 公网访问使用 Cloudflare Tunnel：Windows 将官方 `cloudflared.exe` 放在实际启动的项目根目录（例如 `E:\bluff\cloudflared.exe`），启动时会自动创建临时公网地址。也可将工具加入系统 PATH，或设置 `CLOUDFLARED_PATH` 为工具完整路径；指定路径优先，其次项目目录，再次 PATH。缺少工具时，终端会显示需要放置的具体目录，本地服务仍能运行。
 
+隧道默认通过 HTTP/2 连接 Cloudflare，注册成功后启动窗口才会公布公网地址。启动失败或运行中退出时，窗口会显示 `cloudflared` 的报错并自动重试两次。临时地址申请遇到 HTTP 429 时，分别等待 60 秒和 120 秒再试。同 WiFi 访问和牌局会继续运行。恢复后请分享启动窗口显示的新地址。有网络配置需求时，可将 `CLOUDFLARED_PROTOCOL` 设置为 `quic` 或 `auto`。
+
 从旧便携目录迁移时，需要一并复制 `cloudflared.exe` 到新目录；例如本机可将 `E:\update\cloudflared.exe` 复制至 `E:\bluff\cloudflared.exe`。工具不随 Git 上传或下载。将终端提供的 HTTPS 地址、房间号和本次密码告知朋友。临时地址会变化；服务器重启不保留内存中的房间。
 
 仓库不包含 Node.js、Cloudflare 可执行文件、`node_modules`、运行数据和旧打包文件。现有便携目录中的这些本地文件可以继续使用。
