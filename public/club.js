@@ -68,6 +68,63 @@
   const grid = (...items) => el('div', { className: 'club-grid' }, items);
   function tell(message) { status.textContent = message; status.hidden = !message; }
 
+  const leagueTabs = [
+    ['overview', '概览'], ['rank', '榜单'], ['reports', '赛报'], ['teams', '队伍'], ['management', '管理']
+  ];
+  const rankTabs = [['rank', '个人积分'], ['team-rank', '团队积分'], ['operation-rank', '操作评分']];
+  const pennant = () => el('span', { className: 'river-pennant', 'aria-hidden': 'true' }, '♦');
+  const hashKey = () => location.hash.slice(1) || 'overview';
+  function applyLeagueTabs() {
+    const key = hashKey();
+    const pane = rankTabs.some(([id]) => id === key) ? 'rank' : key;
+    const panels = [...view.querySelectorAll('[data-league-panel]')];
+    const active = panels.some(panel => panel.dataset.leaguePanel === pane) ? pane : 'overview';
+    for (const panel of panels) panel.hidden = panel.dataset.leaguePanel !== active;
+    for (const link of view.querySelectorAll('[data-league-tab]')) {
+      if (link.dataset.leagueTab === active) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    const rank = active === 'rank' ? key : 'rank';
+    for (const panel of view.querySelectorAll('[data-rank-panel]')) panel.hidden = panel.dataset.rankPanel !== rank;
+    for (const link of view.querySelectorAll('[data-rank-tab]')) {
+      if (link.dataset.rankTab === rank) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+  }
+  function leagueTabLink(text, key, attributes = {}) {
+    const node = el('a', { href: '#' + key, ...attributes }, text);
+    node.addEventListener('click', event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const source = node.closest('[data-league-panel]');
+      const fromTab = node.hasAttribute('data-league-tab') || node.hasAttribute('data-rank-tab');
+      event.preventDefault();
+      history.replaceState(null, '', '#' + key);
+      applyLeagueTabs();
+      if (source && !fromTab) {
+        view.querySelector('.club-league-tabs [aria-current]')?.focus({ preventScroll: true });
+        view.querySelector('.club-league-tabs')?.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    return node;
+  }
+  function leagueReportLink(text, matchId, tab) {
+    const node = buttonLink(text, reportUrl(matchId) + '&from=' + tab, true);
+    node.addEventListener('click', () => {
+      const scroll = Math.round(window.scrollY);
+      history.replaceState({ ...history.state, leagueScroll: scroll }, '');
+      node.href = reportUrl(matchId) + '&from=' + tab + '&scroll=' + scroll;
+    });
+    return node;
+  }
+  function resumeLeagueScroll() {
+    const value = params.get('scroll') ?? history.state?.leagueScroll;
+    const scroll = Number(value);
+    if (value != null && Number.isSafeInteger(scroll) && scroll >= 0) {
+      requestAnimationFrame(() => window.scrollTo(0, scroll));
+    }
+  }
+  window.addEventListener('hashchange', applyLeagueTabs);
+
   async function run(work) {
     if (busy) return;
     busy = true;
@@ -131,12 +188,13 @@
         buttonLink('看赛报', reportUrl(report.id), true))));
     const cards = leagues.length ? [...leagues].sort((a, b) => Number(!!a.endedAt) - Number(!!b.endedAt)).map(league =>
       el('article', { className: 'club-league-card' },
+        pennant(),
         el('div', {}, badge(league.endedAt ? '已结算' : '进行中', !league.endedAt),
           el('h3', {}, league.name),
           el('small', {}, `房间号 ${league.code}${league.owner === identity.profile.uid ? ' · 我主办' : ''}`)),
         buttonLink(league.endedAt ? '查看联赛' : '进入联赛', leagueUrl(league.code), !!league.endedAt))) :
       muted('还没有参加联赛。');
-    display(el('header', { className: 'club-hero' }, el('h1', {}, '联赛大厅')),
+    display(el('header', { className: 'club-hero club-page-hero' }, pennant(), el('h1', {}, '联赛大厅')),
       el('div', { className: 'club-dashboard' },
         el('section', { className: 'club-dashboard-stats', 'aria-label': '个人联赛战绩' },
           el('div', { className: 'club-dashboard-overview' },
@@ -181,11 +239,26 @@
         action('加入联赛', () => run(() => mutate('join'))), buttonLink('返回联赛大厅', '/club.html', true))));
   }
 
-  function standings(headers, rows) {
+  function standings(headers, rows, layout) {
     if (!rows.length) return muted('还没有可统计的计分场。');
-    return el('div', { className: 'club-scroll', tabindex: 0 }, el('table', { className: 'club-table' },
-      el('thead', {}, el('tr', {}, headers.map(text => el('th', { scope: 'col' }, text)))),
-      el('tbody', {}, rows.map(cells => el('tr', {}, cells.map(value => el('td', {}, value)))))));
+    const rankClass = index => layout && ![0, 1, layout.score].includes(index) ? 'club-extra-column' : null;
+    const table = el('div', { className: 'club-scroll', tabindex: 0 }, el('table', { className: 'club-table' },
+      el('thead', {}, el('tr', {}, headers.map((text, index) => el('th', { scope: 'col', className: rankClass(index) }, text)))),
+      el('tbody', {}, rows.map((cells, rowIndex) => el('tr', { 'data-current-player': layout?.highlight?.(rowIndex) ? 'true' : null },
+        cells.map((value, index) => {
+          const medal = index === 0 && typeof value === 'number' && value >= 1 && value <= 3;
+          return el('td', { className: rankClass(index) }, medal
+            ? el('span', { className: 'club-medal club-medal-' + value }, value) : value);
+        }))))));
+    if (!layout) return table;
+    const toggle = action('显示详细列', () => {
+      const expanded = table.classList.toggle('club-show-extra');
+      toggle.setAttribute('aria-expanded', String(expanded));
+      toggle.textContent = expanded ? '收起详细列' : '显示详细列';
+    }, true);
+    toggle.classList.add('club-table-toggle');
+    toggle.setAttribute('aria-expanded', 'false');
+    return el('div', { className: 'club-compact-table' }, table, toggle);
   }
 
   function operationValue(rating) {
@@ -202,7 +275,7 @@
           player.operationPlace ?? (player.operationRating ? '待达标' : player.operationMatches === 0 ? '历史口径' : '样本不足'),
           personName(player), operationValue(player.operationRating), season ? player.operationMatches :
             player.operationRating ? `${player.operationRating.dimensions}/5` : '—'
-        ])) : muted('还没有足够的新版操作样本。'),
+        ]), season ? { score: 2, highlight: index => players[index].uid === identity.profile.uid } : null) : muted('还没有足够的新版操作样本。'),
       el('details', { className: 'club-details' }, el('summary', {}, '操作评分怎么算？'),
         muted('按五项操作的原始样本加权后换算为 0.0–10.0。算力 35%、稳健 30%、博弈 15%、进攻 15%、胆量 5%。至少三项有样本达标，包括算力和稳健。'),
         muted('基础分达到 8.8 且稳健或博弈达到 4 档时，牌运 1 档可加 0.6 分，2 档可加 0.3 分。10.0 封顶，同分并列。')));
@@ -291,15 +364,26 @@
     const values = player?.values || Object.fromEntries(Object.keys(dimensionNames).map(key => [key, { score: null }]));
     const previous = league.matches.filter(match => match.status === 'completed' && match.myResult?.hands > 0).slice(-3).reverse();
     const knockoutCount = player && !player.knockoutMatches ? '—' : number(player?.knockouts ?? 0);
+    const unit = league.format === 'points:2' ? ' BB' : ' 分';
+    const points = value => [el('span', { className: value > 0 ? 'club-positive' : value < 0 ? 'club-negative' : null }, signed(value)),
+      el('small', { className: 'club-overview-unit' }, unit)];
+    const rankLink = leagueCode ? leagueTabLink('看完整榜单 →', 'rank') : link('看完整榜单 →', leagueUrl(league.code) + '#rank');
     return el('section', { className: 'club-player-overview', 'aria-label': '我的联赛战绩' },
       el('header', { className: 'club-overview-heading' }, el('h2', {}, '我的联赛战绩'),
-        badge(player?.place ? `个人第 ${player.place} 名` : `上榜需 ${league.minMatches} 场`, !!player?.place)),
-      el('div', { className: 'club-overview-profile' },
-        el('span', { className: 'club-avatar', 'aria-hidden': 'true' }, RiverAvatars.get(identity.profile.avatar).emoji),
-        el('div', {}, el('strong', {}, identity.profile.name), el('small', {}, player?.title || '称号待定')),
-        el('div', { className: 'club-overview-team' }, el('small', {}, '所属队伍'), team ? teamIdentity(team, flags, true) : el('span', {}, '未加入队伍'))),
+        rankLink),
+      el('div', { className: 'club-metrics club-overview-kpis' },
+        metric('个人排名', player?.place ? `第 ${player.place} 名` : el('small', {}, `上榜需 ${league.minMatches} 场`)),
+        metric('场均积分', player?.matches ? points(player.average) : '—'),
+        metric('操作评分', player?.operationRating ? [player.operationRating.score.toFixed(1),
+          el('small', { className: 'club-overview-unit' }, ' / 10'),
+          player.operationRating.bonus ? badge(`逆风 +${player.operationRating.bonus.toFixed(1)}`, true) : null] : '—'),
+        metric('参赛场次', player?.matches ?? 0)),
       el('div', { className: 'club-overview-grid' },
         el('div', { className: 'club-overview-chart' },
+          el('div', { className: 'club-overview-profile' },
+            el('span', { className: 'club-avatar', 'aria-hidden': 'true' }, RiverAvatars.get(identity.profile.avatar).emoji),
+            el('div', {}, el('strong', {}, identity.profile.name), el('small', {}, player?.title || '称号待定')),
+            el('div', { className: 'club-overview-team' }, el('small', {}, '所属队伍'), team ? teamIdentity(team, flags, true) : el('span', {}, '未加入队伍'))),
           el('div', { className: 'club-overview-chart-heading' }, el('h3', {}, '赛季六维'),
             el('small', {}, Object.values(values).some(item => item.score === null) ? '1–5 分 · — 样本不足' : '1–5 分')),
           radar(values, true),
@@ -309,22 +393,22 @@
               el('dd', { 'aria-label': score === null ? '样本不足' : null }, score ?? '—'));
           }))),
         el('div', { className: 'club-overview-results' },
-          el('div', { className: 'club-metrics' },
-            metric('赛季积分', [signed(player?.points ?? 0),
-              el('small', { className: 'club-overview-unit' }, league.format === 'points:2' ? ' BB' : ' 分')]),
-            metric('MVP 次数', player?.mvps ?? 0),
-            metric('击杀数', knockoutCount), metric('参赛场次', player?.matches ?? 0)),
-          el('div', { className: 'club-overview-operation' },
-            leagueCode ? link('赛季操作评分', '#operation-rank') : link('赛季操作评分', leagueUrl(league.code) + '#operation-rank'),
-            player?.operationRating ? operationValue(player.operationRating) : el('small', {}, '待样本'),
-            player?.operationPlace ? badge(`第 ${player.operationPlace} 名`, true) : null),
-          el('div', { className: 'club-overview-recent' }, el('h3', {}, '近期赛果'),
+          el('div', { className: 'club-overview-recent' },
+            el('div', { className: 'club-overview-heading' }, el('h3', {}, '近期赛果'),
+              leagueCode ? leagueTabLink('全部赛报 →', 'reports') : link('全部赛报 →', leagueUrl(league.code) + '#reports')),
             previous.length ? list(previous.map(match => [
-              link(match.name, reportUrl(match.id)),
-              el('span', {}, match.voidReason ? '已作废' : signed(match.myResult.bb) + ' BB',
-                match.myResult.mvp ? badge('MVP', true) : null,
+              leagueCode ? leagueReportLink(match.name, match.id, 'overview') : buttonLink(match.name, reportUrl(match.id), true),
+              el('span', { className: match.voidReason ? 'club-muted' : match.myResult.bb < 0 ? 'club-negative' : 'club-positive' },
+                match.voidReason ? '已作废' : signed(match.myResult.bb) + ' BB',
+                !match.voidReason && match.myResult.mvp ? badge('MVP', true) : null,
                 !match.voidReason && match.myResult.knockouts > 0 ? badge('击杀 ' + match.myResult.knockouts) : null)
-            ])) : muted('完成比赛后在这里查看赛果。')))),
+            ])) : muted('完成比赛后在这里查看赛果。')),
+          el('div', { className: 'club-metrics club-overview-totals' },
+            metric('赛季积分', points(player?.points ?? 0)),
+            metric('MVP 次数', player?.mvps ?? 0), metric('击杀数', knockoutCount)),
+          el('div', { className: 'club-overview-operation' },
+            leagueCode ? leagueTabLink('赛季操作评分', 'operation-rank') : link('赛季操作评分', leagueUrl(league.code) + '#operation-rank'),
+            player?.operationPlace ? badge(`第 ${player.operationPlace} 名`, true) : null))),
       el('details', { className: 'club-details' }, el('summary', {}, '统计口径'),
         muted('单场净收益 BB 最高的参赛者获得 MVP，并列者共享。淘汰赛中，独赢出局者最后参与的底池可记一次击杀。击杀自本版开始累计。')));
   }
@@ -354,14 +438,15 @@
 
   function showTeamRank(league, flags) {
     const teams = new Map(league.teams.map(team => [team.id, team]));
+    const highlight = index => teams.get(league.teamStandings[index].id)?.members.includes(identity.profile.uid);
     if (league.format === 'points:2') {
       return panel('团队积分榜', standings(['排名', '队伍', '参赛场数', '场均积分 BB', '累计积分 BB', '净收益筹码', '队伍 MVP'],
         league.teamStandings.map(team => [team.place || '待达标', teamIdentity(teams.get(team.id) || team, flags), team.matches, number(team.average),
-          number(team.points), number(team.profit), team.mvp.map(player => player.name).join('、') || '—'])));
+          number(team.points), number(team.profit), team.mvp.map(player => player.name).join('、') || '—']), { score: 3, highlight }));
     }
     return panel('团队积分榜', standings(['排名', '队伍', '场数', '对阵胜/平/负', '场均分', '总分', '净收益 BB', '队伍 MVP'],
       league.teamStandings.map(result => [result.place || '待达标', teamIdentity(teams.get(result.id) || result, flags), result.matches, `${result.wins}/${result.draws}/${result.losses}`,
-        number(result.average), number(result.points), number(result.bb), result.mvp.map(player => player.name).join('、') || '—'])),
+        number(result.average), number(result.points), number(result.bb), result.mvp.map(player => player.name).join('、') || '—']), { score: 4, highlight }),
     el('details', { className: 'club-details' }, el('summary', {}, '交锋记录与 MVP 数据'), list(league.teamStandings.map(team =>
       [el('strong', {}, team.name), muted(Object.entries(team.headToHead).map(([id, value]) => `对 ${teams.get(id)?.name} ${value.matches} 次、${number(value.points)} 分`).join(' · ') || '暂无交锋'),
         team.mvp.map(player => muted(`${player.name} · ${player.matches} 场 / ${player.hands} 手 · ${number(player.bb)} BB · ${number(player.bb100)} BB/100`))]))));
@@ -376,26 +461,62 @@
         '每项 1–5 分，至少打过 10 手且该项有 5 次适用机会才显示。胜率为模型估算。'));
   }
 
-  function matchRoom(league, match, canCancel) {
+  function matchRoom(league, match) {
     const member = league.members.find(person => person.uid === match.owner);
     const waiting = match.status === 'waiting';
     const seats = match.seats || [];
     const readyCount = seats.filter(seat => seat.ready).length;
-    const joined = seats.some(seat => seat.uid === identity.profile.uid);
-    const enter = buttonLink(joined ? '返回比赛房' : '加入比赛房', tableUrl(match.id));
     return el('section', { className: 'club-match club-panel' },
       el('div', { className: 'club-match-top' },
         el('div', {}, badge(states[match.status], waiting),
           el('h2', {}, match.name), muted(`房间号 ${match.code} · 房主 ${member?.name || '玩家'}`)),
-        metric(waiting ? '已准备' : '在线玩家', waiting ? `${readyCount} / ${seats.length}` : match.participantCount)),
-      waiting ? el('div', { className: 'club-seat-list', 'aria-label': '等待房玩家' }, seats.length ? seats.map(seat =>
+        metric(waiting ? '已准备' : '在线玩家', waiting ? `${readyCount} / ${seats.length}` : match.seats?.length ?? match.participantCount)),
+      waiting && seats.length ? el('details', { className: 'club-details', 'data-open-key': 'seats' },
+        el('summary', {}, '查看入座玩家'),
+        el('div', { className: 'club-seat-list', 'aria-label': '等待房玩家' }, seats.map(seat =>
         el('div', { className: 'club-seat-chip' }, el('span', { 'aria-hidden': 'true' }, RiverAvatars.get(seat.avatar).emoji),
-          el('div', {}, el('strong', {}, seat.name), el('small', {}, seat.host ? '房主' : seat.ready ? '已准备' : '未准备'))))
-        : muted('等待玩家入座。')) : null,
-      waiting ? muted(`${seats.length} 位真人已入座 · 最多 ${match.capacity || 8} 人`) : muted('中途入桌时先观战，下一手可参与。'),
-      row(enter, canCancel ? action('中止比赛', () => {
-        if (confirm('中止这场比赛并关闭牌桌？')) run(() => mutate('cancel'));
-      }, true) : null));
+          el('div', {}, el('strong', {}, seat.name), el('small', {}, seat.host ? '房主' : seat.ready ? '已准备' : '未准备')))))) : null);
+  }
+
+  function enterMatchAction(match) {
+    const uid = identity.profile.uid;
+    const joined = match.owner === uid || match.seats?.some(seat => seat.uid === uid);
+    return buttonLink(joined ? '返回比赛房' : '加入比赛房', tableUrl(match.id));
+  }
+
+  function openMatchAction() {
+    const errorText = el('p', { className: 'club-negative', role: 'alert', hidden: true });
+    const dialog = el('dialog', { className: 'club-modal', 'aria-labelledby': 'clubOpenMatchTitle' },
+      el('h2', { id: 'clubOpenMatchTitle' }, '创建比赛房'),
+      form('创建比赛房', [field('比赛名称（可选）', 'name', { required: false, maxlength: 40, autofocus: true })],
+        async values => {
+          errorText.hidden = true;
+          try { await mutate('open', values); }
+          catch (error) {
+            if (error.status === 401) throw error;
+            errorText.textContent = error.message;
+            errorText.hidden = false;
+          }
+        }), errorText,
+      action('取消', () => dialog.close(), true));
+    return [action('创建比赛房', () => {
+      tell('');
+      errorText.hidden = true;
+      dialog.showModal();
+    }), dialog];
+  }
+
+  function matchManagement(league, active, owner) {
+    const cancel = active ? panel('当前比赛', action('中止比赛', () => {
+      if (confirm('中止这场比赛并关闭牌桌？')) run(() => mutate('cancel'));
+    }, true)) : null;
+    const eligible = league.matches.filter(match => match.status === 'completed' && !match.voidReason).reverse();
+    const voidable = owner && !league.endedAt && eligible.length ? panel('赛报管理', list(eligible.map(match =>
+      row(el('strong', {}, match.name), action('作废', () => {
+        const reason = prompt('请输入公开的作废原因');
+        if (reason?.trim()) run(() => mutate('void', { matchId: match.id, reason }));
+      }, true))))) : null;
+    return [cancel, voidable, owner && !active ? leagueManagement(league) : null];
   }
 
   function leagueManagement(league) {
@@ -416,7 +537,7 @@
     const params = new URLSearchParams({ code: leagueCode });
     if (!force && lastRevision) params.set('since', lastRevision);
     const league = await request('/api/league?' + params);
-    if (id !== leagueRequest || !league.code || !force && (busy || view.contains(document.activeElement) &&
+    if (id !== leagueRequest || !league.code || !force && (busy || view.querySelector('dialog[open]') || view.contains(document.activeElement) &&
         document.activeElement.matches('input, select, textarea'))) return;
     lastRevision = league.revision;
     const me = identity.profile.uid;
@@ -424,9 +545,8 @@
     const flags = new Map(league.flags.map(flag => [flag.id, flag]));
     const active = league.matches.find(match => ['waiting', 'running'].includes(match.status));
     const netPoints = league.format === 'points:2';
-    const matchPanel = active ? matchRoom(league, active, owner || active.owner === me) :
-      !league.endedAt ? el('section', { className: 'club-match club-panel' }, el('h2', {}, '比赛房'),
-        form('创建比赛房', [field('比赛名称（可选）', 'name', { required: false, maxlength: 40 })], values => mutate('open', values))) : null;
+    const canCancel = !!active && (owner || active.owner === me);
+    const matchPanel = active ? matchRoom(league, active) : null;
     const history = panel('比赛记录', league.matches.length ? list([...league.matches].reverse().map(match => {
       const text = match.voidReason ? '已作废 · ' + match.voidReason : states[match.status];
       const teamResult = league.ledger.find(entry => entry.id === match.id)?.teams || [];
@@ -434,40 +554,69 @@
         const name = league.teams.find(row => row.id === team.id)?.name;
         return netPoints ? `${name} ${number(team.points)} BB` : `${name} ${number(team.bb)} BB / ${number(team.points)} 分`;
       }).join(' · ');
-      return [row(el('strong', {}, match.name),
-        badge(text + (match.hands == null ? '' : ` · ${match.hands} 手${match.hands < league.minHands ? ' · 未达计分门槛' : ''}`))),
-      description ? muted(description) : null,
-      row(match.status === 'completed' ? buttonLink('查看赛报', reportUrl(match.id), true) : null,
-      owner && !league.endedAt && match.status === 'completed' && !match.voidReason ? action('作废', () => {
-        const reason = prompt('请输入公开的作废原因');
-        if (reason?.trim()) run(() => mutate('void', { matchId: match.id, reason }));
-      }, true) : null)];
+      const personalResult = match.myResult && !match.voidReason ? el('span', {
+        className: match.myResult.bb < 0 ? 'club-negative' : 'club-positive'
+      }, signed(match.myResult.bb) + ' BB') : null;
+      return el('div', { className: 'club-report-row' },
+        el('div', {}, el('strong', {}, match.name),
+          el('small', {}, text + (match.hands == null ? '' : ` · ${match.hands} 手`)),
+          description ? muted(description) : null),
+        row(personalResult, match.status === 'completed' ? leagueReportLink('查看赛报', match.id, 'reports') : null));
     })) : muted('尚无比赛。'));
     const personal = panel('个人积分榜', standings(['排名', '玩家', '场数', '手数', netPoints?'场均积分 BB':'场均分',
       netPoints?'累计积分 BB':'总分', '净收益筹码', ...(netPoints?[]:['净收益 BB']), 'BB/100'],
       league.players.map(player => [player.place || '待达标', personName(player), player.matches, player.hands,
-        number(player.average), number(player.points), number(player.profit), ...(netPoints?[]:[number(player.bb)]), number(player.bb100)])));
-    const expanded = [...view.querySelectorAll('details')].map(details => details.open);
+        number(player.average), number(player.points), number(player.profit), ...(netPoints?[]:[number(player.bb)]), number(player.bb100)]),
+        { score: 4, highlight: index => league.players[index].uid === me }));
+    const expanded = new Set([...view.querySelectorAll('details[open]')].map(node =>
+      node.dataset.openKey || node.querySelector('summary').textContent));
+    const detailedRanks = new Set([...view.querySelectorAll('.club-show-extra')].map(node => node.closest('[data-rank-panel]')?.dataset.rankPanel));
     const rowsByUid = new Map(league.players.map(player => [player.uid, player]));
     const operations = operationBoard(league.operationOrder.map(uid => rowsByUid.get(uid)), league);
     operations.id = 'operation-rank';
-    display(el('header', { className: 'club-hero club-league-heading' },
-      badge(league.endedAt ? '已结算' : '进行中', !league.endedAt), el('h1', {}, league.name),
-      muted(`房间号 ${league.code} · ${netPoints?'净收益每 1 BB 计 1 分':`每场至少 ${league.minHands} 手`} · 上榜至少 ${league.minMatches} 场`),
-      !league.endedAt ? row(action('复制联赛邀请', async () => {
+    const invite = league.endedAt ? null : action('复制联赛邀请', async () => {
         const url = new URL(leagueUrl(league.code), location.origin).href;
         try { await navigator.clipboard.writeText(url); tell('邀请链接已复制'); }
         catch { prompt('复制联赛邀请链接', url); }
-      }, true)) : null),
-      leagueOverview(league, flags), matchPanel, teamsView(league, flags),
-      el('div', { className: 'club-detail-columns' },
-        el('div', {}, personal, operations, showTeamRank(league, flags),
-          league.players.length ? el('details', { className: 'club-details' }, el('summary', {}, '联赛六维与称号'),
-            ratingHelp(), muted('打过新版计分场后，六维使用新版样本；只有旧赛报的玩家按旧口径换算为 1–5 分。'),
-            grid(league.players.map(dimensionsCard))) : null),
-        el('div', {}, history, owner && !active ? leagueManagement(league) : null)));
-    [...view.querySelectorAll('details')].forEach((details, index) => { if (expanded[index]) details.open = true; });
-    if (id === 1 && location.hash === '#operation-rank') operations.scrollIntoView();
+      }, true);
+    const hasManagement = owner || canCancel;
+    const ratingDetails = league.players.length ? el('details', { className: 'club-details club-panel' }, el('summary', {}, '联赛六维与称号'),
+      ratingHelp(), muted('联赛优先使用新版计分场，历史赛报保留原有口径。')) : null;
+    if (ratingDetails) ratingDetails.addEventListener('toggle', () => {
+      if (ratingDetails.open && !ratingDetails.querySelector('.club-grid')) ratingDetails.append(grid(league.players.map(dimensionsCard)));
+    });
+    const focusedTab = document.activeElement?.getAttribute('data-league-tab') ?? document.activeElement?.getAttribute('data-rank-tab');
+    display(el('header', { className: 'club-season-head' },
+      el('div', { className: 'club-season-top' },
+        el('div', { className: 'club-season-title' }, pennant(), el('div', {},
+          badge(league.endedAt ? '已结算' : '进行中', !league.endedAt), el('h1', {}, league.name))),
+        !league.endedAt ? el('div', { className: 'club-season-actions' }, invite, active ? enterMatchAction(active) : openMatchAction()) : null),
+      matchPanel),
+      el('nav', { className: 'club-league-tabs', 'aria-label': '本联赛导航' },
+        leagueTabs.filter(([key]) => key !== 'management' || hasManagement)
+          .map(([key, label]) => leagueTabLink(label, key, { 'data-league-tab': key }))),
+      el('div', { 'data-league-panel': 'overview', hidden: true }, leagueOverview(league, flags)),
+      el('div', { 'data-league-panel': 'rank', hidden: true }, el('header', { className: 'club-rank-heading' },
+        el('h2', {}, '赛季榜单'), muted(`上榜至少 ${league.minMatches} 场 · ${netPoints?'每 1 BB 计 1 分':`每场至少 ${league.minHands} 手`}`)),
+        el('nav', { className: 'club-rank-tabs', 'aria-label': '榜单类别' },
+          rankTabs.map(([key, label]) => leagueTabLink(label, key, { 'data-rank-tab': key }))),
+        el('div', { 'data-rank-panel': 'rank' }, personal, ratingDetails),
+        el('div', { 'data-rank-panel': 'team-rank' }, showTeamRank(league, flags)),
+        el('div', { 'data-rank-panel': 'operation-rank' }, operations)),
+      el('div', { 'data-league-panel': 'reports', hidden: true }, history),
+      el('div', { 'data-league-panel': 'teams', hidden: true }, teamsView(league, flags)),
+      hasManagement ? el('div', { 'data-league-panel': 'management', hidden: true }, matchManagement(league, canCancel ? active : null, owner)) : null);
+    applyLeagueTabs();
+    for (const details of view.querySelectorAll('details')) {
+      if (expanded.has(details.dataset.openKey || details.querySelector('summary').textContent)) details.open = true;
+    }
+    for (const rank of detailedRanks) {
+      view.querySelector(`[data-rank-panel="${rank}"] .club-table-toggle`)?.click();
+    }
+    if (focusedTab) {
+      view.querySelector(`[data-league-tab="${focusedTab}"], [data-rank-tab="${focusedTab}"]`)?.focus({ preventScroll: true });
+    }
+    if (id === 1) resumeLeagueScroll();
   }
 
   async function showReport() {
@@ -475,13 +624,20 @@
     const rules = report.rules;
     const net = standings(['名次', '玩家', '手数', '起始筹码', '结束筹码', '未还贷款', '净收益', 'BB', report.scoringVersion===2?'个人积分 BB':'个人积分'],
       report.players.map(player => [player.place, personName(player), player.hands, number(player.initial), number(player.chips),
-        number(player.debt), number(player.profit), number(player.bb), number(player.points)]));
+        number(player.debt), number(player.profit), number(player.bb), number(player.points)]),
+      { score: 6, highlight: index => report.players[index].uid === identity.profile.uid });
     const deck = { short: '短牌', standard: '标准牌', auto: '按人数自动选择牌制' };
     const blinds = { short: '随牌制', auto: '随牌制', ante: '全员底注', position: '下家 1 倍盲注', standard: '标准大小盲' };
-    display(el('h1', {}, report.name || '牌局赛报'),
+    const originTab = params.get('from');
+    const originScroll = Number(params.get('scroll'));
+    const back = report.leagueCode && identity.leagues ? leagueUrl(report.leagueCode)
+      + (['overview', 'reports'].includes(originTab) && Number.isSafeInteger(originScroll) && originScroll >= 0 ? '&scroll=' + originScroll : '')
+      + (originTab === 'reports' ? '#reports' : '') : null;
+    display(el('header', { className: 'club-hero club-report-heading' },
+      el('div', { className: 'club-page-hero' }, pennant(), el('h1', {}, report.name || '牌局赛报')),
       muted(`${date(report.endedAt)} · ${report.hands} 手 · ${deck[rules.deckMode]} · ${blinds[rules.blindMode]} · 大盲 ${rules.bigBlind} · ${rules.allowBuyIn ? rules.buyInThreshold == null ? '可贷款买入' : `筹码低于 ${rules.buyInThreshold} 可买入` : '淘汰制'}`),
       report.voidReason ? muted('本场已作废 · ' + report.voidReason) : null,
-      report.leagueCode && identity.leagues ? buttonLink('返回所属联赛', leagueUrl(report.leagueCode), true) : null,
+      back ? buttonLink('返回所属联赛', back, true) : null),
       panel('赛果', net), report.ratingVersion >= 4 ? operationBoard([...report.players].sort((a, b) =>
         (a.operationPlace ?? Infinity) - (b.operationPlace ?? Infinity))) : null,
       ratingHelp(report.ratingVersion), report.players.some(player => player.image) ?
@@ -507,7 +663,9 @@
       await request('/api/account/password', values);
       password.reset(); tell('密码已更新');
     });
-    display(el('h1', {}, '个人档案'), muted(`账号 ${identity.account} · UID ${profile.uid}`),
+    display(el('header', { className: 'club-hero club-report-heading' },
+      el('div', { className: 'club-page-hero' }, el('span', { className: 'club-avatar', 'aria-hidden': 'true' }, RiverAvatars.get(profile.avatar).emoji),
+        el('h1', {}, '个人档案')), muted(`账号 ${identity.account} · UID ${profile.uid}`)),
       grid(panel('昵称与头像', settings), panel('登录设置', password, action('退出个人账号', () => run(async () => {
         await request('/api/account/logout', {});
         location.replace('/account.html');
@@ -520,6 +678,7 @@
     try {
       identity = await request('/api/me');
       document.getElementById('leagueNav').hidden = !identity.leagues;
+      if (!reportId) document.getElementById(params.has('profile') ? 'profileNav' : 'leagueNav').setAttribute('aria-current', 'page');
       if (reportId) await showReport();
       else if (params.has('profile')) await showProfile();
       else if (identity.leagues && params.has('new')) showCreate();

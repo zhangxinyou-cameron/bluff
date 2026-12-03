@@ -355,6 +355,7 @@
           history.replaceState(null,'',location.pathname+location.search);g=null;clientGameState=null;pending=null;actionPending=false;bankPending=false;mySeatId=-1;seats=[];
           node('homeScreen').style.display='';node('waitScreen').style.display='none';node('gameScreen').style.display='none';node('resultScreen').style.display='none';node('sessionToolbar').hidden=true;node('activityPanel').hidden=true;node('positionGuide').hidden=true;
           node('roomCodeInput').value=code;node('roomCodeInput').style.display='';node('confirmJoinBtn').style.display='';node('confirmJoinBtn').textContent='重新加入房间';
+          node('joinBtn').setAttribute('aria-expanded','true');
           node('reconnectBtn').textContent='重新加入房间';
         }
         ws.close();return;

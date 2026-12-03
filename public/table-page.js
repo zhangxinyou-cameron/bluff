@@ -1015,6 +1015,7 @@ document.getElementById('createBtn').onclick = () => {
 
 // 加入房间
 document.getElementById('joinBtn').onclick = () => {
+  document.getElementById('joinBtn').setAttribute('aria-expanded', 'true');
   document.getElementById('roomCodeInput').style.display = 'block';
   document.getElementById('confirmJoinBtn').style.display = 'block';
   document.getElementById('roomCodeInput').focus();
@@ -1022,6 +1023,9 @@ document.getElementById('joinBtn').onclick = () => {
 document.getElementById('confirmJoinBtn').onclick = () => {
   joinRoom();
 };
+document.getElementById('roomCodeInput').addEventListener('keydown', event => {
+  if (event.key === 'Enter') joinRoom();
+});
 
 // 昵称输入
 document.getElementById('nameInput').addEventListener('input', (e) => {

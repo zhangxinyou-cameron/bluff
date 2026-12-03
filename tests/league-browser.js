@@ -31,6 +31,8 @@ async function main() {
     const change = (page, action, code, fields = {}, status) => api(page, '/api/league', { action, code, ...fields }, status);
     const detail = (page, code) => api(page, '/api/league?code=' + code);
     const idle = page => page.waitForFunction(() => typeof wsConnected !== 'undefined' && wsConnected && !RiverSession.getDiagnostics().pending);
+    const leagueTab = (page, label) => page.getByRole('navigation', { name: '本联赛导航' }).getByRole('link', { name: label, exact: true });
+    const rankTab = (page, label) => page.getByRole('navigation', { name: '榜单类别' }).getByRole('link', { name: label, exact: true });
     const settings = async (page, id, value) => {
       await page.locator('#' + id).selectOption(value);
       await idle(page);
@@ -89,6 +91,15 @@ async function main() {
     assert.equal(record.password, undefined);
 
     assert.equal(await host.locator('#homeLeagues').evaluate(node => getComputedStyle(node).textDecorationLine), 'none');
+    for (const width of [320, 390, 1280]) {
+      await host.setViewportSize({ width, height: 680 });
+      const [privateDoor, leagueDoor] = await host.locator('.home-choice').evaluateAll(nodes =>
+        nodes.map(node => ({ width: node.offsetWidth, height: node.offsetHeight })));
+      assert.ok(Math.abs(privateDoor.width - leagueDoor.width) <= 1);
+      assert.equal(privateDoor.height, leagueDoor.height);
+      assert.equal(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
+    await host.setViewportSize({ width: 320, height: 680 });
     await host.locator('#homeLeagues').click();
     await host.getByRole('heading', { name: '个人联赛战绩' }).waitFor();
     assert.equal(await host.locator('.club-dashboard').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1);
@@ -134,11 +145,14 @@ async function main() {
     assert.equal(await overview.locator('.club-overview-dimensions dd').count(), 6);
     assert.equal(await overview.getByText('MVP 次数').isVisible(), true);
     assert.equal(await overview.getByText('击杀数').isVisible(), true);
-    assert.equal(await overview.evaluate(node => node.querySelector('canvas').getBoundingClientRect().bottom < innerHeight), true);
+    assert.equal(await overview.evaluate(node => node.querySelector('.club-overview-kpis').getBoundingClientRect().bottom < innerHeight), true);
+    assert.equal(await host.getByRole('button', { name: '创建比赛房' }).evaluate(node => node.getBoundingClientRect().bottom < innerHeight), true);
+    await leagueTab(host, '队伍').click();
     await host.getByLabel('队名').fill('队伍1');
     assert.equal(await host.getByRole('radio').count(), 8);
     await host.getByRole('radio', { name: '深海星旗' }).check();
     await host.getByRole('button', { name: '成为队长' }).click();
+    await leagueTab(host, '概览').click();
     await overview.locator('.team-flag[data-flag="tide"]').waitFor();
     const folder = path.join(root, 'team-flags');
     await fs.mkdir(folder);
@@ -148,10 +162,12 @@ async function main() {
     await fs.writeFile(path.join(folder, '非旗帜.txt'), '忽略');
     await change(pages[1], 'createTeam', code, { name: '队伍2', flagId: 'file:../试验旗.png' }, 400);
     await pages[1].reload();
+    await leagueTab(pages[1], '队伍').click();
     await pages[1].getByLabel('队名').fill('队伍2');
     await pages[1].getByRole('radio', { name: '试验旗' }).check();
     assert.equal(await pages[1].getByRole('radio').count(), 9);
     await pages[1].getByRole('button', { name: '成为队长' }).click();
+    await leagueTab(pages[1], '概览').click();
     await pages[1].waitForFunction(() => document.querySelector('.club-overview-team img')?.naturalWidth === 1);
     for (const [index, page] of pages.slice(2, 4).entries()) await change(page, 'createTeam', code, { name: '队伍' + (index + 3) });
     let league = await detail(host, code);
@@ -322,8 +338,10 @@ async function main() {
     const memberHost = pages[1];
     await host.goto(base + '/club.html?league=' + code);
     await memberHost.goto(base + '/club.html?league=' + code);
-    await memberHost.getByLabel('比赛名称（可选）').fill('两队标准牌买入');
     await memberHost.getByRole('button', { name: '创建比赛房' }).click();
+    const createMatch = memberHost.getByRole('dialog', { name: '创建比赛房' });
+    await createMatch.getByLabel('比赛名称（可选）').fill('两队标准牌买入');
+    await createMatch.getByRole('button', { name: '创建比赛房' }).click();
     await idle(memberHost);
     const second = (await detail(host, code)).matches.at(-1);
     assert.equal(second.owner, uids[1]);
@@ -461,18 +479,32 @@ async function main() {
     await host.getByRole('heading', { name: '两队标准牌买入', exact: true }).waitFor();
     assert.equal(await host.locator('.club-dimensions').count(), 3);
     await host.getByRole('link', { name: '返回所属联赛' }).click();
-    try { await host.getByRole('heading', { name: '团队积分榜' }).waitFor({ timeout: 4000 }); }
-    catch (error) { throw new Error(host.url() + '\n' + await host.locator('body').innerText(), { cause: error }); }
+    await leagueTab(host, '赛报').click();
+    await host.locator('.club-report-row').filter({ hasText: '两队标准牌买入' }).getByRole('link', { name: '查看赛报' }).click();
+    assert.equal(new URL(host.url()).searchParams.get('from'), 'reports');
+    await host.getByRole('link', { name: '返回所属联赛' }).click();
+    assert.equal(new URL(host.url()).hash, '#reports');
+    await host.getByRole('heading', { name: '比赛记录' }).waitFor();
+    await leagueTab(host, '榜单').click();
+    await rankTab(host, '团队积分').click();
+    await host.getByRole('heading', { name: '团队积分榜' }).waitFor();
     assert.equal(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await host.getByRole('row').filter({ hasText: '队伍1' }).locator('.team-flag[data-flag="tide"]').count(), 1);
+    const owningRank = host.locator('[data-rank-panel=team-rank]');
+    assert.equal(await owningRank.getByRole('columnheader', { name: '累计积分 BB', exact: true }).count(), 0);
+    await owningRank.getByRole('button', { name: '显示详细列' }).click();
+    await owningRank.getByRole('columnheader', { name: '累计积分 BB', exact: true }).waitFor();
+    await owningRank.getByRole('button', { name: '收起详细列' }).click();
+    await rankTab(host, '操作评分').click();
+    await host.getByRole('heading', { name: '操作评分榜' }).waitFor();
+    await leagueTab(host, '概览').click();
     league = await detail(host, code);
     const personal = league.players.find(player => player.uid === uids[0]);
     assert.ok(league.players.every(player => player.operationRating === null));
-    await host.getByRole('heading', { name: '操作评分榜' }).waitFor();
     assert.equal(Number(await overview.locator('.club-metric').filter({ hasText: 'MVP 次数' }).locator('strong').innerText()), personal.mvps);
     assert.equal(await overview.locator('.club-metric').filter({ hasText: '赛季积分' }).locator('strong').innerText(),
       (personal.points > 0 ? '+' : '') + Number(personal.points.toFixed(2)) + ' BB');
-    assert.equal(await overview.locator('.club-overview-recent a').count(), 2);
-    assert.equal(await host.getByRole('row').filter({ hasText: '队伍1' }).locator('.team-flag[data-flag="tide"]').count(), 1);
+    assert.equal(await overview.locator('.club-overview-recent .club-list a').count(), 2);
     assert.equal(await overview.evaluate(node => node.querySelector('.club-metrics').getBoundingClientRect().bottom < innerHeight), true);
     assert.deepEqual(league.players.find(player=>player.uid===uids[4]),absentee);
     assert.equal(league.teamStandings.filter(team => team.place !== undefined).length, 2);
@@ -599,6 +631,7 @@ async function main() {
     assert.equal(await memberHost.getByRole('button', { name: '删除联赛' }).count(), 0);
     await change(memberHost, 'delete', code, {}, 403);
     await host.goto(oldLeague);
+    await leagueTab(host, '管理').click();
     const remove = host.getByRole('button', { name: '删除联赛' });
     let confirmation;
     host.once('dialog', dialog => { confirmation = dialog.message(); return dialog.dismiss(); });
