@@ -108,8 +108,11 @@ test('an authenticated host may leave mid-hand and reclaim the unchanged stack w
 });
 test('transient disconnection retains both host and guest seats; token resumes same cards and balance',t=>{
   const f=fixture(t);f.start();const g=f.room.game,before=JSON.stringify(g.players[1].holeCards),token=f.sockets[1].messages.find(m=>m.type==='joined').resumeToken;
+  const deadline=f.room.deadline;
   f.manager.leave(f.sockets[1]);assert.equal(g.players[1].disconnected,undefined);assert.equal(f.room.people.get(1).connected,false);
+  assert.equal(f.room.deadline,deadline);
   const resumed=f.join({resumeToken:token});assert.equal(resumed.seatId,1);assert.equal(JSON.stringify(g.players[1].holeCards),before);assert.equal(g.players[1].connected,true);
+  assert.equal(f.room.deadline,deadline);
   f.manager.leave(f.sockets[0]);assert.ok(f.manager.games.has(f.room.code));
 });
 test('server enforces presentation duration and correct acting seat even with forged browser state',t=>{
@@ -124,11 +127,55 @@ test('timeout automatically folds or checks; host browser is not required to pro
   while(E.betting(f.room.game)){assert.ok(++steps<60);f.room.deadline=0;f.manager.tick();}
   assert.ok(f.room.history.some(e=>e.automatic));f.manager.check(f.room);
 });
-test('all online people must confirm next hand; recovered player is required to confirm again',t=>{
+test('all online people must confirm next hand',t=>{
   const f=fixture(t,3);f.start();const g=f.room.game;
   while(E.betting(g)){const p=g.players[g.currentPlayerIndex];f.command(f.sockets[p.id],'action',{action:'fold',handNumber:g.handNumber,revision:g.revision});}
   f.command(f.sockets[0],'handReady',{handNumber:1});f.command(f.sockets[1],'handReady',{handNumber:1});assert.equal(g.handNumber,1);
   f.command(f.sockets[2],'handReady',{handNumber:1});assert.equal(g.handNumber,2);
+});
+test('waiting room keeps preparation across a brief disconnect unless the rules change',t=>{
+  const f=fixture(t,3),[host,guest,third]=f.sockets;
+  f.command(guest,'ready',{rulesRevision:0});
+  f.command(third,'ready',{rulesRevision:0});
+  const token=guest.messages.find(message=>message.type==='joined').resumeToken;
+  f.manager.leave(guest);
+  assert.match(f.command(host,'startGame').message,/等断线玩家/);
+  const returned=f.join({resumeToken:token});
+  assert.equal(f.latest(returned).waiting.canStart,true);
+  f.manager.leave(returned);
+  f.command(host,'blindMode',{mode:'standard'});
+  const afterRuleChange=f.join({resumeToken:token});
+  assert.equal(f.latest(afterRuleChange).seats[1].ready,false);
+});
+test('next hand waits for a funded seat to reconnect and respects its existing confirmation',t=>{
+  const f=fixture(t,3),[host,guest,third]=f.sockets;f.start();
+  const game=f.room.game;
+  while(E.betting(game))assert.ok(f.manager.act(f.room,game.players[game.currentPlayerIndex].id,'fold').ok);
+  assert.ok(f.command(guest,'handReady',{handNumber:1}).ok);
+  const token=guest.messages.find(message=>message.type==='joined').resumeToken;
+  f.manager.leave(guest);
+  assert.ok(f.command(host,'handReady',{handNumber:1}).ok);
+  assert.ok(f.command(third,'handReady',{handNumber:1}).ok);
+  assert.equal(game.handNumber,1);
+  assert.deepEqual(f.latest(host).reconnectingPlayers,['P1']);
+  const returned=f.join({resumeToken:token});
+  assert.equal(f.latest(returned).game.handNumber,2);
+  assert.equal(f.latest(returned).game.players.find(player=>player.id===1).holeCards.length,2);
+});
+test('next hand proceeds after the grace period and explains a missed deal on return',t=>{
+  const f=fixture(t,3),[host,guest,third]=f.sockets;f.start();
+  const game=f.room.game;
+  while(E.betting(game))assert.ok(f.manager.act(f.room,game.players[game.currentPlayerIndex].id,'fold').ok);
+  f.command(host,'handReady',{handNumber:1});f.command(third,'handReady',{handNumber:1});
+  const token=guest.messages.find(message=>message.type==='joined').resumeToken;
+  f.manager.leave(guest);
+  assert.equal(game.handNumber,1);
+  f.room.people.get(1).reconnectUntil=Date.now()-1;
+  f.manager.tick();
+  assert.equal(game.handNumber,2);
+  const returned=f.join({resumeToken:token});
+  const player=f.latest(returned).game.players.find(player=>player.id===1);
+  assert.deepEqual([player.connected,player.missedDeal,player.holeCards.length],[true,true,0]);
 });
 test('duplicate command does not repeat a loan; history is paged and contains public events only',t=>{
   const f=fixture(t);f.room.settings.allowBuyIn=true;f.start();const g=f.room.game;

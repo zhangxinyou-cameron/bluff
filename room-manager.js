@@ -3,7 +3,7 @@ const E=require('./public/poker-engine');
 const PokerAI=require('./poker-ai');
 const Avatars=require('./public/avatars');
 const RunoutTimeline=require('./public/runout-timeline');
-const DEFAULT_TIMING={deal:1800,street:1200,runout:3000,action:350,ai:1100,turn:60000,offlineTurn:30000,reserve:1800000,vote:20000};
+const DEFAULT_TIMING={deal:1800,street:1200,runout:3000,action:350,ai:1100,turn:60000,reconnectGrace:10000,reserve:1800000,vote:20000};
 const PHASE={pre_flop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',hand_over:'结算'};
 const ACTION={fold:'弃牌 FOLD',check:'过牌 CHECK',call:'跟注 CALL',raise:'加注 RAISE',allin:'梭哈 ALL IN'};
 const STREET_NAME={3:'翻牌',4:'转牌',5:'河牌'};
@@ -107,7 +107,9 @@ class RoomManager {
     }
     if(ws.roomCode&&ws.roomCode!==code){send(ws,{type:'error',message:'请先离开原房间'});return;}
     const resumed=!!data.resumeToken;
-    person.connected=true;person.offlineAt=0;person.ready=person.id===0;
+    const keepReady=!rejoined&&(person.connected||this.isReconnecting(person));
+    person.connected=true;person.offlineAt=0;person.reconnectUntil=0;
+    person.ready=person.id===0||keepReady&&person.ready;
     if(typeof data.clientId==='string'&&/^[a-zA-Z0-9-]{16,100}$/.test(data.clientId))person.clientId=data.clientId;
     ws.roomCode=code;ws.seatId=person.id;ws.playerName=person.name;ws.eventCursor=Number.isSafeInteger(data.afterEvent)?Math.max(0,data.afterEvent):0;
     this.connections.get(code).set(person.id,ws);
@@ -116,10 +118,11 @@ class RoomManager {
     if(p){
       p.connected=true;
       if(rejoined){p.disconnected=false;p.waitingForHand=!p.isActive||p.folded;}
-      room.game.nextHandReady=room.game.nextHandReady.filter(id=>id!==p.id);
+      if(!keepReady)room.game.nextHandReady=room.game.nextHandReady.filter(id=>id!==p.id);
     }
     send(ws,{type:'joined',seatId:person.id,isHost:person.id===0,resumeToken:person.token,commandSeq:person.commandSeq,roomCode:code,resumed});
     this.event(room,'system',`${person.name}${p?.waitingForHand?(room.game.phase==='hand_over'?' 已入座，可准备下一手':' 已入座观战，将参加下一手'):rejoined?' 已重新入座，当前手保持原状态':resumed?' 已恢复连接，状态已同步':' 加入牌桌'}`);
+    if(room.game?.phase==='hand_over')this.tryStart(room);
     this.publish(room);
   }
   rotateToken(person){person.token=crypto.randomBytes(32).toString('base64url');person.tokenHash=hash(person.token);}
@@ -135,7 +138,7 @@ class RoomManager {
       allowBuyIn:g.allowBuyIn,allowHostEnd:g.allowHostEnd===true,buyInThreshold:g.buyInThreshold,loanPerHandLimit:g.loanPerHandLimit,loanTotalLimit:g.loanTotalLimit,endRequested:g.endRequested,bankLog:g.bankLog,bankSequence:g.bankSequence,variant:g.variant,blindRule:g.blindRule,blindSeats:g.blindSeats,actionOrder:g.actionOrder,runoutBoards:g.runoutBoards?(frame?visible.slice(0,frame.board+1):g.runoutBoards):null,showdownOccurred:g.showdownOccurred===true,
       players:g.players.map(p=>({id:p.id,name:p.name,avatar:p.avatar||'default',chips:frame&&Number.isSafeInteger(p.chipsBeforeHand)?p.chipsBeforeHand-p.totalBet:p.chips,currentBet:p.currentBet,totalBet:p.totalBet,folded:p.folded,allIn:p.allIn,isActive:p.isActive,
         handResult:frame?null:p.handResult,handResults:frame?null:p.handResults,acted:p.acted,canRaise:E.canRaise(g,p),disconnected:!!p.disconnected,connected:p.connected!==false,isAI:!!p.isAI,
-        waitingForHand:!!p.waitingForHand,removeAfterHand:!!p.removeAfterHand,hasPlayed:p.hasPlayed,
+        waitingForHand:!!p.waitingForHand,missedDeal:!!p.missedDeal,timedOutFold:!!p.timedOutFold,removeAfterHand:!!p.removeAfterHand,hasPlayed:p.hasPlayed,
         chipsBeforeHand:p.chipsBeforeHand,chipsAfterHand:frame?null:p.chipsAfterHand,initialChips:p.initialChips,bankDebt:p.bankDebt,totalBorrowed:p.totalBorrowed,totalRepaid:p.totalRepaid,bankVersion:p.bankVersion,borrowHandNumber:p.borrowHandNumber,borrowedThisHand:p.borrowedThisHand,
         eliminatedHand:frame&&p.eliminatedHand===g.handNumber?null:p.eliminatedHand,
         eliminationStack:frame&&p.eliminatedHand===g.handNumber?null:p.eliminationStack,showFolded:p.showFolded,lastAction:p.lastAction,
@@ -155,6 +158,7 @@ class RoomManager {
       game:this.serialize(room,ws.seatId,now),presentation,interactiveAt:room.blockedUntil,turnDeadline:room.deadline,paused:room.paused,
       league:room.leagueMatch?{id:room.leagueMatch.id,code:room.leagueMatch.leagueCode,name:room.leagueMatch.name}:null,
       waiting:room.game?null:this.waitingStatus(room),
+      reconnectingPlayers:room.game?.phase==='hand_over'?this.waitingForReconnect(room,now).map(person=>person.name):[],
       reportId:room.reportId,reportPending:!!room.reportError,
       events,hasMore:ws.eventCursor<room.history.length,lastEventId:room.history.length,...this.extraSnapshot(room,ws.seatId)});
   }
@@ -227,6 +231,7 @@ class RoomManager {
     }
     if(data.type==='startGame'){
       if(person.id!==0||g)return fail('只有房主可以开局');
+      if(this.waitingForReconnect(room).length)return fail('正在等断线玩家回桌，请稍候');
       const humans=[...room.people.values()].filter(p=>p.connected&&!p.retired);
       if(humans.some(p=>p.id!==0&&!p.ready))return fail('请等待所有玩家准备');
       const players=humans.map(p=>({id:p.id,name:p.name,avatar:p.avatar,chips:room.settings.initChips,isHost:p.id===0,isAI:false,connected:true}));
@@ -272,6 +277,15 @@ class RoomManager {
     for(const person of room.people.values())if(person.id!==0)person.ready=false;
     this.event(room,'system','房主更新了开局规则，请查看规则摘要并重新准备。');
   }
+  isReconnecting(person,now=Date.now()){
+    return !!person&&!person.connected&&!person.retired&&person.reconnectUntil>now;
+  }
+  waitingForReconnect(room,now=Date.now()){
+    if(!room.game)return [...room.people.values()].filter(person=>this.isReconnecting(person,now));
+    return room.game.players.filter(player=>player.chips>0&&!player.disconnected)
+      .map(player=>room.people.get(player.id))
+      .filter(person=>this.isReconnecting(person,now));
+  }
   waitingStatus(room){
     const humans=[...room.people.values()].filter(person=>person.connected&&!person.retired);
     const awaiting=humans.filter(person=>person.id!==0&&!person.ready).map(person=>person.name);
@@ -280,6 +294,8 @@ class RoomManager {
     if(!humans.some(person=>person.id===0))blockers.push('等待房主进入');
     if(total<2)blockers.push('至少需要 2 人入座');
     if(awaiting.length)blockers.push('等待 '+awaiting.join('、')+' 准备');
+    const reconnecting=this.waitingForReconnect(room);
+    if(reconnecting.length)blockers.push('等待 '+reconnecting.map(person=>person.name).join('、')+' 重新连接');
     return { canStart:!blockers.length, blockers, awaiting, ready:humans.length-awaiting.length,
       players:humans.length, rulesRevision:room.rulesRevision||0 };
   }
@@ -297,7 +313,8 @@ class RoomManager {
   }
   tryStart(room){
     this.removeRetiredBots(room);
-    if(room.game?.phase==='hand_over'&&Date.now()>=room.blockedUntil&&!room.runoutHistory&&!this.finished(room)&&E.allConfirmed(room.game))this.start(room);
+    if(room.game?.phase==='hand_over'&&!room.paused&&Date.now()>=room.blockedUntil&&!room.runoutHistory&&
+      !this.finished(room)&&E.allConfirmed(room.game)&&!this.waitingForReconnect(room).length)this.start(room);
   }
   pace(room,kind,fromCards,duration){
     const timeline=kind==='runout'&&room.game.showdownOccurred?RunoutTimeline.build(fromCards,room.game.runoutBoards?.length||1,this.runoutTimingOverride??room.settings.runoutDelayMs??3000,this.runoutTimingOverride??5000):null;
@@ -311,6 +328,7 @@ class RoomManager {
     const g=room.game,p=g.players.find(p=>p.id===seatId);const before=p&&{chips:p.chips,bet:p.currentBet,currentBet:g.currentBet,minRaise:g.minRaise,betLevel:g.betLevel||0,phase:g.phase,cards:g.communityCards.length};
     const decision=this.stats?.beforeAction(room,p,automatic,expected);
     const result=E.applyAction(g,seatId,action,amount,expected);if(!result.ok)return result;
+    if(automatic&&action==='fold')p.timedOutFold=true;
     const paid=action==='call'?Math.min(before.chips,Math.max(0,before.currentBet-before.bet)):action==='allin'?before.chips:action==='raise'?amount-before.bet:0;
     const level=before.bet+paid-before.currentBet>=before.minRaise&&['raise','allin'].includes(action)?before.betLevel+1:0;
     let displayAmount=null;
@@ -373,15 +391,15 @@ class RoomManager {
   leave(ws,permanent=false){
     const room=this.games.get(ws.roomCode);if(!room||this.connections.get(room.code)?.get(ws.seatId)!==ws)return;
     this.connections.get(room.code).delete(ws.seatId);
-    const person=room.people.get(ws.seatId);person.connected=false;person.ready=false;person.offlineAt=Date.now();
+    const person=room.people.get(ws.seatId);
+    person.connected=false;person.offlineAt=Date.now();
+    person.reconnectUntil=permanent?0:person.offlineAt+this.timing.reconnectGrace;
     if(permanent&&ws.seatId===0&&!person.uid){this.closeRoom(room.code,'房主已离开，房间已关闭');return;}
     const p=room.game?.players.find(p=>p.id===ws.seatId);
     if(p)p.connected=false;
-    if(permanent){person.retired=true;if(room.game)this.disconnectPlayer(room,person.id);else if(person.id!==0)room.people.delete(person.id);}
+    if(permanent){person.ready=false;person.retired=true;if(room.game)this.disconnectPlayer(room,person.id);else if(person.id!==0)room.people.delete(person.id);}
     this.event(room,'system',`${person.name} ${permanent?'已离桌':'暂时断线，席位保留30分钟，回来可恢复'}`);
-    if(room.game&&E.betting(room.game)&&room.game.players[room.game.currentPlayerIndex]?.id===person.id)room.deadline=Math.min(room.deadline,Date.now()+this.timing.offlineTurn);
     if(room.game?.phase==='hand_over')this.tryStart(room);
-    if(room.game?.phase==='runout_vote'&&room.game.runoutVote.eligibleIds.includes(person.id))this.finishVote(room,false,'争池玩家离线，本手发一次牌');
     this.publish(room);
   }
   disconnectPlayer(room,seatId){
@@ -428,11 +446,27 @@ class RoomManager {
     this.games.delete(code);const clients=this.connections.get(code);this.connections.delete(code);
     for(const ws of clients?.values()||[]){send(ws,{type:'roomClosed',fatal:true,message});ws.close(1000,'Room closed');}
   }
+  expireReconnectGrace(room,now){
+    const expired=[...room.people.values()].filter(person=>person.reconnectUntil&&person.reconnectUntil<=now);
+    if(!expired.length)return;
+    const ids=new Set(expired.map(person=>person.id));
+    for(const person of expired){person.reconnectUntil=0;person.ready=false;}
+    const game=room.game;
+    if(game){
+      game.nextHandReady=game.nextHandReady.filter(id=>!ids.has(id));
+      if(game.phase==='runout_vote'&&game.runoutVote.eligibleIds.some(id=>ids.has(id)&&!game.runoutVote.yesIds.includes(id))){
+        this.finishVote(room,false,'等待争池玩家重连超时，本手发一次牌');
+      }
+      if(game.phase==='hand_over')this.tryStart(room);
+    }
+    this.publish(room);
+  }
   tick(){
     const now=Date.now();
     for(const room of this.games.values()){
       try{
         const g=room.game;
+        this.expireReconnectGrace(room,now);
         let expired=false;for(const r of g?.peekRequests||[])if(r.status==='pending'&&now>=r.expiresAt){r.status='expired';expired=true;}if(expired)this.publish(room);
         for(const p of room.people.values())if(!p.connected&&!p.retired&&p.offlineAt&&now-p.offlineAt>this.timing.reserve){p.retired=true;if(g)this.disconnectPlayer(room,p.id);this.publish(room);}
         if(![...room.people.values()].some(p=>p.connected)&&now-room.lastActivity>this.timing.reserve){this.closeRoom(room.code,'房间长时间无人在线，已结束');continue;}

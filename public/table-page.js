@@ -351,7 +351,14 @@ function renderGame(g) {
     document.getElementById('handTypeText').textContent = hType;
     document.getElementById('winRateText').textContent = wRate;
   } else {
-    infoBar.style.display = 'flex';document.getElementById('handTypeText').textContent=cp0?.waitingForHand?'本手观战 · 下一手入座':cp0?.folded&&cp0.holeCards.length===2?'本手已弃牌 · 可申请看牌':cp0&&!cp0.isActive&&cp0.chips===0?'无筹码观战 · 可申请看牌':cp0?.chips>0?'本手旁观 · 下一手可加入':'等待下一手';document.getElementById('winRateText').textContent='';
+    infoBar.style.display = 'flex';
+    document.getElementById('handTypeText').textContent=cp0?.missedDeal?'离线期间已发牌 · 下一手可上桌':
+      cp0?.timedOutFold?'本手已超时弃牌 · 可申请看牌':
+      cp0?.waitingForHand?'本手观战 · 下一手入座':
+      cp0?.folded&&cp0.holeCards.length===2?'本手已弃牌 · 可申请看牌':
+      cp0&&!cp0.isActive&&cp0.chips===0?'无筹码观战 · 可申请看牌':
+      cp0?.chips>0?'本手旁观 · 下一手可加入':'等待下一手';
+    document.getElementById('winRateText').textContent='';
   }
 
   // 操作按钮
@@ -407,7 +414,7 @@ function renderGame(g) {
   document.getElementById('actionHint').textContent = `轮到你了`;
 }
 
-function showResultScreen(g) {
+function showResultScreen(g,reconnectingPlayers=[]) {
   updateSessionTools(g);
   document.getElementById('gameScreen').style.display = 'none';
   document.getElementById('resultScreen').style.display = 'flex';
@@ -461,6 +468,7 @@ function showResultScreen(g) {
   }
   document.getElementById('nextHandPlayers').innerHTML = humans.map(p=>`<span class="confirmation-person ${confirmed.includes(p.id)?'confirmed':''}">${confirmed.includes(p.id)?'✓':'○'} ${escapeHtml(p.name)}</span>`).join('');
   if(!finished&&g.players.filter(p=>!p.disconnected&&p.connected!==false&&(p.chips>0||(g.allowBuyIn&&p.isAI))).length<2)document.getElementById('nextHandStatus').textContent=g.allowBuyIn?'至少需要两名有筹码的玩家。可邀请玩家加入，或到银行买入。':'至少需要两名有筹码的玩家。可邀请玩家加入或等待其他玩家返回。';
+  if(!finished&&reconnectingPlayers.length)document.getElementById('nextHandStatus').textContent='等待 '+reconnectingPlayers.join('、')+' 回桌，再发下一手。';
 }
 
 function toggleShowFolded() {

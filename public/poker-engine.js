@@ -131,7 +131,7 @@ function cmpHand(a,b) {
     g.phase='pre_flop';g.betLevel=1; g.winners=[]; g.pots=[]; g.nextHandReady=[];g.showdownOccurred=false;
     for (const p of g.players) Object.assign(p, { holeCards: [], currentBet: 0, totalBet: 0,
       folded: !!p.disconnected||p.connected===false, allIn: false, handResult: null, handResults:null, isActive: p.chips>0&&!p.disconnected&&p.connected!==false,
-      lastAction:null, waitingForHand:false,
+      lastAction:null, waitingForHand:false, timedOutFold:false, missedDeal:p.chips>0&&!p.disconnected&&p.connected===false,
       chipsBeforeHand: p.chips, chipsAfterHand:null, acted: false, lastActionBet: null, showFolded: false });
     for (const p of participating) p.hasPlayed=true;
     g.dealerIndex=nextIndex(g,g.dealerIndex,live);

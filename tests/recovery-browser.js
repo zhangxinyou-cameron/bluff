@@ -26,6 +26,37 @@ const {passwordRecord}=require('../access');
     await host.locator('#startBtn').click();await guest.locator('#dealingStage').waitFor({state:'visible'});
     assert.equal(await guest.locator('#actionPanel button').count(),0);checks.push('fixed dealing animation locks actions');
     const room=roomManager.games.get(code),first=room.game.players[room.game.currentPlayerIndex];assert.equal(first.id,1);
+    await guest.locator('.action-call').waitFor();
+    const liveSocket=roomManager.connections.get(code).get(1);
+    await guest.evaluate(()=>{
+      window.__activeSocket=ws;
+      window.__receive=ws.onmessage;
+      ws.onmessage=event=>{
+        if(typeof event.data==='string'&&JSON.parse(event.data).type==='snapshot')return;
+        window.__receive(event);
+      };
+      let hidden=true;
+      Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
+      document.dispatchEvent(new Event('visibilitychange'));
+      hidden=false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.hidden;
+    });
+    await guest.waitForTimeout(1800);
+    assert.equal(await guest.evaluate(()=>ws===window.__activeSocket&&wsConnected),true);
+    assert.equal(await guest.locator('.action-call').isEnabled(),true);
+    assert.equal(await guest.locator('#connectionBanner').getAttribute('data-state'),'ok');
+    assert.equal(roomManager.connections.get(code).get(1),liveSocket);
+    checks.push('a delayed snapshot after returning keeps the healthy socket and active controls');
+    const deadline=room.deadline,initialCards=first.holeCards;
+    await guest.evaluate(()=>{
+      ws.onmessage=()=>{};
+      window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+    });
+    await guest.waitForFunction(()=>ws!==window.__activeSocket&&wsConnected);
+    assert.equal(room.deadline,deadline);
+    assert.deepEqual((await current(guest)).players.find(player=>player.id===1).holeCards,initialCards);
+    checks.push('an unresponsive socket reconnects automatically without changing the turn or cards');
     const cdp=await host.context().newCDPSession(host);await cdp.send('Page.setWebLifecycleState',{state:'frozen'});
     const revision=room.game.revision;await act(guest,'call');assert.ok(room.game.revision>revision);checks.push('guest action progresses while host page is frozen');
     await cdp.send('Page.setWebLifecycleState',{state:'active'});await host.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
@@ -57,7 +88,23 @@ const {passwordRecord}=require('../access');
         await guest.waitForFunction(()=>RiverSession.getDiagnostics().eventId>=130);await guest.reload();await guest.locator('#resultScreen').waitFor({state:'visible'});
         await guest.waitForFunction(total=>RiverSession.getDiagnostics().eventId===total,room.history.length);checks.push('whole session history is restored across reload and paging');
       }
-      if(hand<3){for(const page of pages){await idle(page);await page.locator('#nextHandBtn').click();}await host.waitForFunction(n=>g.handNumber===n,hand+1);}
+      if(hand<3){
+        if(hand===1){
+          await guest.locator('#nextHandBtn').click();await idle(guest);
+          await guest.context().setOffline(true);
+          roomManager.connections.get(code).get(1).terminate();
+          await guest.waitForFunction(()=>!wsConnected);
+          for(const page of [host,third]){await idle(page);await page.locator('#nextHandBtn').click();await idle(page);}
+          await host.locator('#nextHandStatus').filter({hasText:'回桌，再发下一手'}).waitFor();
+          assert.equal(room.game.handNumber,1);
+          await guest.context().setOffline(false);
+          await guest.evaluate(()=>window.dispatchEvent(new Event('online')));
+          await guest.waitForFunction(()=>wsConnected&&clientGameState?.handNumber===2);
+          assert.equal((await current(guest)).players.find(player=>player.id===1).holeCards.length,2);
+          checks.push('short disconnection between hands keeps confirmation and deals the returning seat in');
+        }else for(const page of pages){await idle(page);await page.locator('#nextHandBtn').click();}
+        await host.waitForFunction(n=>g.handNumber===n,hand+1);
+      }
     }
     checks.push('three complete hands after freeze/reload/offline recovery');assert.deepEqual(errors,[]);
     const downloadPromise=guest.waitForEvent('download');await guest.locator('#exportHistoryBtn').click();const download=await downloadPromise;

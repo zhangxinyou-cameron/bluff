@@ -44,6 +44,7 @@ module.exports=function install(RoomManager){
         if(target?.kicked)return{ok:true,duplicate:true};
         if(target){
           target.kicked=true;target.retired=true;target.connected=false;target.ready=false;
+          target.reconnectUntil=0;
           target.revokedTokenHash=target.tokenHash;this.rotateToken(target);
           target.rejoinToken=target.token;target.rejoinTokenHash=target.tokenHash;target.token=null;target.tokenHash=null;
         }
@@ -130,7 +131,7 @@ module.exports=function install(RoomManager){
       vote.expiresAt=Date.now()+(this.timing.vote??20000);
       vote.yesIds=vote.eligibleIds.filter(id=>room.game.players.find(p=>p.id===id)?.isAI);
       this.event(room,'system','下注已结束，等待所有争池玩家协商：发两次需全员同意，拒绝或超时则发一次');
-      if(vote.eligibleIds.some(id=>room.game.players.find(p=>p.id===id)?.connected===false))this.finishVote(room,false,'有争池玩家离线，本手发一次牌');
+      if(vote.eligibleIds.some(id=>room.game.players.find(p=>p.id===id)?.connected===false&&!this.isReconnecting(room.people.get(id))))this.finishVote(room,false,'有争池玩家离线，本手发一次牌');
       else if(vote.eligibleIds.every(id=>vote.yesIds.includes(id)))this.finishVote(room,true,'所有争池人机同意发两次');
     },
     finishVote(room,twice,reason){

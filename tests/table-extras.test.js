@@ -208,9 +208,12 @@ test('two boards keep an exposed flop, draw distinct remaining cards, and split 
   const drawn=g.runoutBoards.flatMap(b=>b.slice(3));assert.equal(new Set(drawn.map(c=>c.id)).size,4);
   assert.equal(g.pots[0].amount,303);assert.deepEqual(g.pots[0].boards.map(b=>b.amount),[152,151]);assert.equal(g.players.reduce((s,p)=>s+p.chips,0),303);
 });
-test('an offline spectator does not cancel the all-in players vote; an offline contender does',t=>{
+test('an offline spectator does not cancel the vote; an absent contender gets the reconnect window',t=>{
   const f=table(t);f.r.settings.allowBuyIn=true;f.start();f.act('fold');f.act('allin');f.act('call');
-  assert.equal(f.r.game.phase,'runout_vote');f.m.leave(f.sockets[1]);assert.equal(f.r.game.phase,'runout_vote');f.m.leave(f.sockets[0]);assert.equal(f.r.game.phase,'hand_over');f.m.check(f.r);
+  assert.equal(f.r.game.phase,'runout_vote');f.m.leave(f.sockets[1]);assert.equal(f.r.game.phase,'runout_vote');
+  f.m.leave(f.sockets[0]);assert.equal(f.r.game.phase,'runout_vote');
+  f.r.people.get(0).reconnectUntil=Date.now()-1;f.m.tick();
+  assert.equal(f.r.game.phase,'hand_over');f.m.check(f.r);
 });
 test('watchdog repair initializes the negotiation deadline before sending a recovered state',t=>{
   const f=table(t);f.start();const g=f.r.game;for(const p of g.players)Object.assign(p,{chips:0,currentBet:2000,totalBet:2000,allIn:true,acted:true});g.pot=6000;g.currentBet=2000;g.currentPlayerIndex=-1;
