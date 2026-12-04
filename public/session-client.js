@@ -562,7 +562,10 @@
     if(document.hidden){clearProbe();cancelReplacement();}
     else verifyConnection();
   });
-  window.addEventListener('online',verifyConnection);
+  window.addEventListener('online',()=>{
+    clearProbe();
+    verifyConnection();
+  });
   window.addEventListener('pageshow',event=>{if(event.persisted)verifyConnection();});
   window.addEventListener('error',()=>{if(entry&&!stopped)recover('检测到界面异常，正在自动同步');});
   window.addEventListener('unhandledrejection',()=>{if(entry&&!stopped)recover('检测到异步异常，正在自动同步');});

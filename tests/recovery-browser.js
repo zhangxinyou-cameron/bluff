@@ -55,6 +55,17 @@ const {passwordRecord}=require('../access');
     assert.equal(await guest.locator('#connectionBanner').getAttribute('data-state'),'ok');
     assert.equal(roomManager.connections.get(code).get(1),liveSocket);
     checks.push('one missing sync response is retried without replacing the healthy socket');
+    const requested=await guest.evaluate(()=>{
+      const socket=ws,send=socket.send.bind(socket);
+      let syncs=0;
+      socket.send=payload=>{if(JSON.parse(payload).type==='sync')syncs++;send(payload);};
+      RiverSession.reconnect();
+      window.dispatchEvent(new Event('online'));
+      socket.send=send;
+      return syncs;
+    });
+    assert.equal(requested,2);
+    checks.push('network recovery immediately sends a new sync even if an earlier request was still waiting');
     const deadline=room.deadline,initialCards=first.holeCards;
     const beforeReplacement=room.history.length;
     await guest.evaluate(()=>{
@@ -91,7 +102,40 @@ const {passwordRecord}=require('../access');
     await guest.context().setOffline(true);await guest.evaluate(()=>ws.close());await guest.waitForFunction(()=>!RiverSession.getDiagnostics().connected);
     await guest.context().setOffline(false);await guest.evaluate(()=>window.dispatchEvent(new Event('online')));
     await guest.waitForFunction(()=>RiverSession.getDiagnostics().connected&&mySeatId===1);assert.deepEqual((await current(guest)).players[1].holeCards,cards);checks.push('offline/online recovers without losing cards');
+    async function checkOfflineTurn(){
+      const turnRevision=room.game.revision;
+      const actor=room.game.players[room.game.currentPlayerIndex],seatId=actor.id;
+      const page=pages[seatId],observer=pages.find(other=>other!==page);
+      const holeCards=actor.holeCards,deadline=room.deadline;
+      await page.locator('#actionPanel button').first().waitFor();
+      async function loseConnection(){
+        await page.context().setOffline(true);
+        roomManager.connections.get(code).get(seatId)?.terminate();
+        await page.waitForFunction(()=>!wsConnected);
+      }
+      async function goOnline(){
+        await page.context().setOffline(false);
+        await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+      }
+      await loseConnection();
+      await goOnline();
+      await page.waitForFunction(({seatId,turnRevision})=>wsConnected&&mySeatId===seatId&&
+        (isHost?g:clientGameState)?.revision===turnRevision,{seatId,turnRevision},{timeout:4000});
+      assert.equal(room.deadline,deadline);
+      assert.deepEqual((await current(page)).players.find(p=>p.id===seatId).holeCards,holeCards);
+      checks.push('network recovery restores the original live turn before the five-second limit');
+
+      await loseConnection();
+      await observer.waitForFunction(rev=>(isHost?g:clientGameState)?.revision>rev,turnRevision,{timeout:8000});
+      assert.ok(room.history.some(event=>event.hand===3&&event.seatId===seatId&&event.automatic));
+      await goOnline();
+      await page.waitForFunction(({seatId,revision})=>wsConnected&&mySeatId===seatId&&
+        (isHost?g:clientGameState)?.revision===revision,{seatId,revision:room.game.revision},{timeout:4000});
+      assert.deepEqual((await current(page)).players.find(p=>p.id===seatId).holeCards,holeCards);
+      checks.push('the table advances after five offline seconds and returning reconnects to the updated turn');
+    }
     for(let hand=1;hand<=3;hand++){
+      if(hand===3)await checkOfflineTurn();
       let steps=0;
       while(!['hand_over','tournament_over'].includes(room.game.phase)){
         assert.ok(++steps<80);const actor=room.game.players[room.game.currentPlayerIndex],page=pages[actor.id];
