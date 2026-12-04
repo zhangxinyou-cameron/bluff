@@ -43,6 +43,30 @@ const { passwordRecord } = require('../access');
       const players = [host];
       for (let seat=1; seat<count; seat++) players.push(await open(room, seat));
       await host.locator('#startBtn').click();
+      if(count===8){
+        await host.waitForFunction(()=>g?.handNumber===1);
+        const connections=[...roomManager.connections.get(room).values()];
+        const sends=connections.map(socket=>socket.send);
+        let bytes=0;
+        connections.forEach((socket,index)=>{
+          socket.send=function(data,...args){
+            if(typeof data==='string'){
+              const packet=JSON.parse(data);
+              if(packet.command==='chat'||packet.changes?.events?.some(event=>event.kind==='chat'))bytes+=Buffer.byteLength(data);
+            }
+            return sends[index].call(this,data,...args);
+          };
+        });
+        try{
+          const chat='八人桌传输复测';
+          await host.evaluate(text=>RiverSession.command('chat',{text}),chat);
+          for(const page of players)await page.locator('#chatBox').getByText(chat).waitFor();
+          assert.ok(bytes>0&&bytes<5000,`Eight-seat chat used ${bytes} bytes`);
+          console.log(`8 clients: chat broadcast and acknowledgement used ${bytes} bytes`);
+        }finally{
+          connections.forEach((socket,index)=>{socket.send=sends[index];});
+        }
+      }
       for (let hand=1; hand<=6; hand++) {
         let actions = 0;
         const phases = new Set();

@@ -5,11 +5,12 @@ const os = require('os');
 const { once } = require('node:events');
 const { gzip } = require('node:zlib');
 const { promisify } = require('node:util');
+const { createHash } = require('node:crypto');
 const { WebSocketServer } = require('ws');
 const { AccessControl, promptStartupPassword } = require('./access');
 const { RoomManager } = require('./room-manager');
 const { findCloudflared, startQuickTunnel } = require('./tunnel');
-const { Accounts } = require('./accounts');
+const { Accounts, profile } = require('./accounts');
 const { MatchStats } = require('./match-stats');
 const { Leagues } = require('./leagues');
 const { identityHttp, json } = require('./identity-http');
@@ -36,6 +37,52 @@ let accounts, stats, leagues;
 const publicRoot = path.resolve(__dirname, 'public');
 const compress = promisify(gzip);
 const compressedAssets = new Map();
+const versionedExtensions = new Set(['.css', '.js', '.svg', '.png', '.jpg', '.mp3', '.wav']);
+const tableBundles = new Map([
+  ['table-bundle.css', ['styles.css', 'table-layout.css', 'social.css']],
+  ['table-bundle.js', ['poker-engine.js', 'avatars.js', 'table-page.js', 'session-client.js', 'table-ui.js', 'audio.js']],
+]);
+const bundleContents = new Map();
+let assetVersion;
+
+function canVersion(relative) {
+  return versionedExtensions.has(path.extname(relative)) &&
+    !relative.split(path.sep).includes('packs') && !relative.endsWith('-jazz.wav');
+}
+
+function releaseAssetVersion() {
+  if (assetVersion) return assetVersion;
+  const hash = createHash('sha256');
+  hash.update(JSON.stringify([...tableBundles]));
+  const files = fs.readdirSync(publicRoot, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => path.relative(publicRoot, path.join(entry.parentPath, entry.name)))
+    .filter(canVersion).sort();
+  for (const file of files) {
+    hash.update(file.replaceAll(path.sep, '/')).update('\0').update(fs.readFileSync(path.join(publicRoot, file)));
+  }
+  assetVersion = hash.digest('hex').slice(0, 16);
+  return assetVersion;
+}
+
+function pageHTML(source, req, filePath) {
+  const version = releaseAssetVersion();
+  const session = ['index.html', 'club.html'].includes(path.basename(filePath)) && accounts?.session(req, access.token(req));
+  const record = session && accounts.byUid.get(session.uid);
+  const boot = { assetVersion: version };
+  if (record) boot.identity = { profile: profile(record), account: record.number, leagues: !!leagues };
+  const config = JSON.stringify(boot).replaceAll('<', '\\u003c');
+  return source.replace(/\b(src|href)="(\/[^"?#]+\.(?:css|js))"/g, (_, key, url) => `${key}="${url}?v=${version}"`)
+    .replace('</head>', `<script>window.RiverBoot=${config};</script>\n</head>`);
+}
+
+function byteRange(value, size) {
+  const match = value.match(/^bytes=(\d*)-(\d*)$/);
+  if (!match || !size || (!match[1] && !match[2])) return null;
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  return Number.isSafeInteger(start) && start <= end && start < size ? { start, end } : null;
+}
 
 async function serveAsset(req, res, filePath) {
   if (!['GET', 'HEAD'].includes(req.method)) {
@@ -49,12 +96,39 @@ async function serveAsset(req, res, filePath) {
     return name === 'gzip' && (quality === undefined || quality.startsWith('q=') && Number(quality.slice(2)) > 0);
   });
   const encoded = text && acceptsGzip;
+  const relative = path.relative(publicRoot, filePath);
+  const requestedVersion = new URLSearchParams(req.url.split('?')[1]).get('v');
+  const versioned = requestedVersion && canVersion(relative) && requestedVersion === releaseAssetVersion();
+  const cacheControl = versioned ? 'private, max-age=31536000, immutable' : 'private, no-cache';
+  if (tableBundles.has(relative)) {
+    const key = relative + (encoded ? '.gz' : '');
+    if (!bundleContents.has(key)) {
+      const separator = extension === '.js' ? '\n;\n' : '\n';
+      const pending = Promise.all(tableBundles.get(relative).map(name => fs.promises.readFile(path.join(publicRoot, name), 'utf8')))
+        .then(parts => Buffer.from(parts.join(separator))).then(body => encoded ? compress(body) : body);
+      bundleContents.set(key, pending);
+      pending.catch(() => bundleContents.delete(key));
+    }
+    const body = await bundleContents.get(key);
+    const headers = { 'Content-Type': MIME[extension], 'Cache-Control': cacheControl, Vary: 'Accept-Encoding', 'Content-Length': body.length };
+    if (encoded) headers['Content-Encoding'] = 'gzip';
+    res.writeHead(200, headers).end(req.method === 'HEAD' ? undefined : body);
+    return;
+  }
   const stat = await fs.promises.stat(filePath);
   if (!stat.isFile()) { res.writeHead(404, { 'Cache-Control': 'no-store' }).end('Not found'); return; }
+  if (extension === '.html') {
+    const html = Buffer.from(pageHTML(await fs.promises.readFile(filePath, 'utf8'), req, filePath));
+    const body = encoded ? await compress(html) : html;
+    const headers = { 'Content-Type': MIME[extension], 'Cache-Control': 'no-store', Vary: 'Accept-Encoding', 'Content-Length': body.length };
+    if (encoded) headers['Content-Encoding'] = 'gzip';
+    res.writeHead(200, headers).end(req.method === 'HEAD' ? undefined : body);
+    return;
+  }
   const stamp = `${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}`;
   const etag = `"${stamp}${encoded ? '-gzip' : ''}"`;
   const headers = { 'Content-Type': MIME[extension] || 'application/octet-stream',
-    'Cache-Control': extension === '.html' ? 'no-store' : 'private, no-cache', ETag: etag };
+    'Cache-Control': cacheControl, ETag: etag };
   if (text) headers.Vary = 'Accept-Encoding';
   if (req.headers['if-none-match']?.split(',').some(tag => ['*', etag, 'W/' + etag].includes(tag.trim()))) {
     res.writeHead(304, headers).end();
@@ -72,18 +146,28 @@ async function serveAsset(req, res, filePath) {
     res.end(req.method === 'HEAD' ? undefined : body);
     return;
   }
-  if (req.method === 'HEAD') {
-    res.writeHead(200, { ...headers, 'Content-Length': stat.size }).end();
+  const streaming = extension === '.mp3';
+  const requestedRange = streaming && req.headers.range && (!req.headers['if-range'] || req.headers['if-range'] === etag);
+  const range = requestedRange ? byteRange(req.headers.range, stat.size) : null;
+  if (streaming) headers['Accept-Ranges'] = 'bytes';
+  if (requestedRange && !range) {
+    res.writeHead(416, { ...headers, 'Content-Range': `bytes */${stat.size}` }).end();
     return;
   }
-  const stream = fs.createReadStream(filePath);
+  if (range) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${stat.size}`;
+  headers['Content-Length'] = range ? range.end - range.start + 1 : stat.size;
+  if (req.method === 'HEAD') {
+    res.writeHead(range ? 206 : 200, headers).end();
+    return;
+  }
+  const stream = fs.createReadStream(filePath, range || undefined);
   stream.on('error', () => {
     if (!res.headersSent) res.writeHead(404, { 'Cache-Control': 'no-store' }).end('Not found');
     else res.destroy();
   });
   res.on('close', () => stream.destroy());
   stream.once('open', () => {
-    res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+    res.writeHead(range ? 206 : 200, headers);
     stream.pipe(res);
   });
 }

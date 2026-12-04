@@ -2,11 +2,11 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {RoomManager}=require('../room-manager');
 const E=require('../public/poker-engine');
-function fixture(t,n=2,timings={}){
+function fixture(t,n=2,timings={},snapshotFormat){
   const manager=new RoomManager(new Map(),{roster(){},remove(){}});manager.configureTimings({deal:0,street:0,runout:0,action:0,ai:0,...timings});t.after(()=>manager.dispose());
   const sockets=[];const code='123456';
   function join(data={}){const ws={uid:data.uid,readyState:1,messages:[],send(s){this.messages.push(JSON.parse(s));},close(){this.readyState=3;}};manager.handle(ws,{type:'joinRoom',roomCode:code,seatId:sockets.length?-1:0,name:'P'+sockets.length,...data});sockets.push(ws);return ws;}
-  for(let i=0;i<n;i++)join();
+  for(let i=0;i<n;i++)join({snapshotFormat});
   function command(ws,type,data={}){const person=manager.games.get(code)?.people.get(ws.seatId);manager.handle(ws,{type,requestId:'request-'+ws.seatId+'-'+(person?.commandSeq+1),commandSeq:person?.commandSeq+1,...data});return ws.messages.filter(m=>m.type==='ack').at(-1);}
   function start(){for(const ws of sockets.slice(1))command(ws,'ready');assert.ok(command(sockets[0],'startGame').ok);}
   return{manager,sockets,room:manager.games.get(code),join,command,start,latest:ws=>ws.messages.filter(m=>m.type==='snapshot').at(-1)};
@@ -28,6 +28,42 @@ test('8 seats work, a ninth player is rejected, and authoritative snapshots hide
   const f=fixture(t,8);const ninth=f.join();assert.match(ninth.messages.at(-1).message,/最多支持8人/);f.sockets.pop();f.start();
   assert.equal(f.room.game.variant,'standard');
   for(const ws of f.sockets){const state=f.latest(ws).game;assert.equal(state.deck,undefined);for(const p of state.players)assert.equal(p.holeCards.length,p.id===ws.seatId?2:0);}
+});
+test('eight-seat chat sends less than 5 KB, and an action delta only includes authorized state changes',t=>{
+  const f=fixture(t,8,{},2);f.start();
+  for(const ws of f.sockets){
+    f.manager.handle(ws,{type:'sync',afterEvent:f.room.history.length});
+    assert.equal(ws.messages.at(-1).type,'snapshot');
+    ws.messages.length=0;
+  }
+  const version=f.room.version,g=f.room.game;
+  assert.ok(f.command(f.sockets[0],'chat',{text:'Hello'}).ok);
+  const packets=f.sockets.flatMap(ws=>ws.messages);
+  assert.equal(packets.length,9);
+  assert.ok(packets.reduce((sum, packet)=>sum+Buffer.byteLength(JSON.stringify(packet)),0)<5000);
+  for(const ws of f.sockets){
+    const [delta]=ws.messages;
+    assert.equal(delta.type,'delta');
+    assert.equal(delta.baseVersion,version);
+    assert.equal(delta.changes.events[0].text,'Hello');
+    assert.equal(delta.gameChanges,undefined);
+    assert.equal(delta.seats.length,1);
+    assert.deepEqual(Object.keys(delta.seats[0][1]),['commandSeq']);
+    ws.messages.length=0;
+  }
+  const actor=g.players[g.currentPlayerIndex];
+  assert.ok(f.command(f.sockets[actor.id],'action',{action:'call',revision:g.revision,handNumber:g.handNumber}).ok);
+  for(const ws of f.sockets){
+    const [delta]=ws.messages;
+    assert.equal(delta.type,'delta');
+    assert.equal(delta.gameChanges.revision,g.revision);
+    assert.ok(!JSON.stringify(delta).includes('"holeCards"'));
+    f.manager.handle(ws,{type:'sync',afterEvent:f.room.history.length});
+    const full=ws.messages.at(-1);
+    assert.equal(full.type,'snapshot');
+    assert.equal(full.game.revision,g.revision);
+    assert.ok(full.game.players.every(p=>p.holeCards.length===(p.id===ws.seatId?2:0)));
+  }
 });
 test('late entrants wait for the next hand, can free capacity, and reclaim the same account by UID',t=>{
   const f=fixture(t);

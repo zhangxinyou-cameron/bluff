@@ -59,7 +59,8 @@ function calcWinRate(myCards, commCards, numOpp, variant='standard') {
       if (oddsDisplayKey) document.getElementById('winRateText').textContent = winRateLabel(null);
     };
     try {
-      oddsWorker = new Worker('/odds-worker.js');
+      const version = window.RiverBoot?.assetVersion;
+      oddsWorker = new Worker('/odds-worker.js' + (version ? '?v=' + version : ''));
       oddsWorker.onerror = fail;
       oddsWorker.onmessage = ({ data }) => {
         if (winRateCache.size >= 64) winRateCache.delete(winRateCache.keys().next().value);

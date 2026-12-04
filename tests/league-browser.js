@@ -193,7 +193,7 @@ async function main() {
     async function slowEntry(page, matchId, uid, isRoomHost) {
       const target = base + '/?leagueMatch=' + matchId;
       const matchApi = base + '/api/league?match=' + matchId;
-      const entryScript = base + '/session-client.js';
+      const entryScript = url => url.pathname === '/table-bundle.js';
       const loadScript = Promise.withResolvers();
       const lookup = Promise.withResolvers();
       const serverSnapshot = roomManager.snapshot;
@@ -215,15 +215,15 @@ async function main() {
         if(socket.uid !== uid || room.leagueMatch?.id !== matchId) serverSnapshot.call(this, room, socket);
       };
       try {
+        const request = page.waitForRequest(matchApi);
         await page.goto(target, { waitUntil: 'commit' });
         await page.locator('#leagueEntryTitle').filter({ hasText: '正在进入比赛房' }).waitFor();
         for (const selector of ['#homeScreen', '#waitScreen', '#settingsPanel', '#readyBtn', '#startBtn']) {
           assert.equal(await page.locator(selector).isVisible(), false, selector);
         }
         await page.locator('#leagueEntryBack').waitFor();
-        const request = page.waitForRequest(matchApi);
-        loadScript.resolve();
         await request;
+        loadScript.resolve();
         lookup.resolve();
         await page.locator('#leagueEntryStatus').filter({ hasText: '正在同步座位和比赛规则' }).waitFor();
         assert.equal(await page.locator('#leagueEntryName').textContent(), '四队短牌');

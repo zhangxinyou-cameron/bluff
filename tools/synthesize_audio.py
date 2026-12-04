@@ -1,18 +1,28 @@
 """Create original, loopable slow-jazz music and soft interface sounds.
 
-Requires Python 3 + numpy. No samples, downloads or third-party compositions.
-PCM assets are shipped with the server; players do not need Python.
+Requires Python 3, numpy and lameenc. The generated audio ships with the
+server; players do not need Python or an encoder.
 """
 from pathlib import Path
 import json
 import math
 import wave
 import numpy as np
+import lameenc
 
 RATE = 24000
 OUT = Path(__file__).resolve().parents[1] / 'public' / 'audio'
 RNG = np.random.default_rng(20261028)
 REPORT = {}
+
+
+def encode_music(name, pcm):
+    encoder = lameenc.Encoder()
+    encoder.set_bit_rate(72)
+    encoder.set_in_sample_rate(RATE)
+    encoder.set_channels(2)
+    encoder.set_quality(2)
+    (OUT / name).write_bytes(encoder.encode(pcm) + encoder.flush())
 
 
 def hz(midi):
@@ -66,6 +76,8 @@ def save(name, samples, ceiling, loop=False):
         samples[:fade] *= np.linspace(0, 1, fade)[:, None]
         samples[-fade:] *= np.linspace(1, 0, fade)[:, None]
     pcm = np.rint(samples*32767).astype('<i2')
+    if loop:
+        encode_music(Path(name).with_suffix('.mp3').name, pcm.tobytes())
     with wave.open(str(OUT / name), 'wb') as out:
         out.setnchannels(2)
         out.setsampwidth(2)

@@ -3,11 +3,14 @@
     const response = await fetch(url, data === undefined ? options : {
       ...options, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
     });
+    return readResponse(response);
+  }
+  async function readResponse(response) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(payload.message || '连接失败，请稍后重试'), { status: response.status });
     return payload;
   }
-  window.RiverAccount = { request };
+  window.RiverAccount = { request, readResponse };
 
   const form = document.getElementById('accountForm');
   if (!form) return;

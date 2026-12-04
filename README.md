@@ -110,6 +110,6 @@ npm run test:league
 | `public/poker-engine.js` | 牌型、下注、盲注与分池规则 |
 | `public/` | 网页、布局、客户端同步、头像与声音素材 |
 | `tests/` | 自动规则测试和多客户端浏览器回归 |
-| `tools/synthesize_audio.py` | 原创音效／音乐合成，重新生成需 Python 3 和 NumPy |
+| `tools/synthesize_audio.py` | 原创音效和 MP3 背景音乐合成，重新生成需 Python 3、NumPy 和 `lameenc==1.8.1` |
 
 音频素材已随源码提供，正常开服无需 Python。

@@ -16,8 +16,8 @@ const{server,wss,access}=require('../server');const{passwordRecord}=require('../
     assert.deepEqual(assets,[]);
     await page.locator('#musicToggle').click();
     await page.waitForFunction(()=>document.getElementById('audioStatus').textContent.includes('72 BPM'));
-    assert.deepEqual(assets.filter(url=>url.endsWith('-jazz.wav')),['/audio/lounge-jazz.wav']);
-    assert.ok(assets.every(url=>['/audio/tap.wav','/audio/lounge-jazz.wav'].includes(url)));
+    assert.deepEqual([...new Set(assets.filter(url=>url.endsWith('-jazz.mp3')))],['/audio/lounge-jazz.mp3']);
+    assert.ok(assets.every(url=>['/audio/tap.wav','/audio/lounge-jazz.mp3'].includes(url)));
     await page.evaluate(()=>RiverAudio.playPack('/audio/packs/test-tone.wav'));await page.waitForFunction(()=>window.__packPeaks.length===1);
     assert.ok((await page.evaluate(()=>window.__packPeaks[0]))<=.350001);assert.equal(requests,1);
     await page.evaluate(()=>RiverAudio.playPack('https://example.com/forged.wav'));assert.equal(requests,1);

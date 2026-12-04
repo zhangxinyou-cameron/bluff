@@ -6,19 +6,20 @@
 <meta name="theme-color" content="#101b17">
 <title>THE RIVER · 河岸牌室</title>
 <script>
-  if (new URLSearchParams(location.search).has('leagueMatch')) document.documentElement.classList.add('entering-league');
+  const roomMatch = new URLSearchParams(location.search).get('leagueMatch');
+  if (roomMatch !== null) {
+    document.documentElement.classList.add('entering-league');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    const response = fetch('/api/league?match=' + encodeURIComponent(roomMatch), { signal: controller.signal })
+      .then(response => ({ response }), error => ({ error })).finally(() => clearTimeout(timer));
+    window.RiverMatchEntry = { response, controller };
+  }
 </script>
-<link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/table-layout.css">
-<link rel="stylesheet" href="/social.css">
+<link rel="stylesheet" href="/table-bundle.css">
 <link rel="stylesheet" href="/river-theme.css">
-<script src="/poker-engine.js" defer></script>
-<script src="/avatars.js" defer></script>
-<script src="/table-page.js" defer></script>
 <script src="/account-client.js" defer></script>
-<script src="/session-client.js" defer></script>
-<script src="/table-ui.js" defer></script>
-<script src="/audio.js" defer></script>
+<script src="/table-bundle.js" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -32,7 +33,7 @@
         <div class="track-now"><span class="panel-kicker">LOUNGE SESSIONS</span><strong id="trackTitle">午夜河岸</strong><button id="nextTrackBtn" class="sound-button" title="切换下一首爵士乐">下一首 ↝</button></div>
         <label for="musicVolume">背景音乐 <input id="musicVolume" type="range" min="0" max="100" value="28"></label>
         <label for="sfxVolume">操作音效 <input id="sfxVolume" type="range" min="0" max="100" value="55"></label>
-        <div class="sound-note" id="audioStatus" role="status">首次操作后播放 · 慢拍爵士</div>
+        <div class="sound-note" id="audioStatus" role="status">开牌后播放 · 慢拍爵士</div>
       </div></details>
       <form action="/auth/logout" method="post"><button class="sound-button" title="退出访问验证">退出</button></form>
     </div>

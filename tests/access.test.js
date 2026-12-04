@@ -78,6 +78,25 @@ test('password protection covers HTTP, files, WebSockets and session revocation'
     assert.equal((await fetch(base + '/data/access.json', { headers: { Cookie: cookie } })).status, 404);
     assert.equal((await fetch(base + '/%FF', { headers: { Cookie: cookie } })).status, 400);
   });
+  await t.test('versioned scripts are private and MP3 seeks use protected byte ranges', async () => {
+    const headers = { Cookie: cookie };
+    const html = await fetch(base, { headers });
+    const script = (await html.text()).match(/src="(\/table-bundle\.js\?v=[0-9a-f]+)"/)?.[1];
+    assert.ok(script);
+    assert.equal(html.headers.get('cache-control'), 'no-store');
+    assert.equal((await fetch(base + script, { headers })).headers.get('cache-control'), 'private, max-age=31536000, immutable');
+    assert.equal((await fetch(base + script)).status, 401);
+    const audio = base + '/audio/lounge-jazz.mp3';
+    const range = await fetch(audio, { headers: { ...headers, Range: 'bytes=0-1023' } });
+    assert.equal(range.status, 206);
+    assert.equal(range.headers.get('content-type'), 'audio/mpeg');
+    assert.match(range.headers.get('content-range'), /^bytes 0-1023\/\d+$/);
+    assert.equal((await range.arrayBuffer()).byteLength, 1024);
+    const whole = await fetch(audio, { method: 'HEAD', headers });
+    assert.ok(Number(whole.headers.get('content-length')) < 800000);
+    assert.equal((await fetch(audio, { headers: { ...headers, Range: 'bytes=900000-' } })).status, 416);
+    assert.equal((await fetch(audio, { headers: { Range: 'bytes=0-1023' } })).status, 401);
+  });
   await t.test('assets compress and revalidate only after password authorization', async () => {
     const url = base + '/table-page.js';
     const headers = { Cookie: cookie, 'Accept-Encoding': 'gzip' };

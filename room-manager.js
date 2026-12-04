@@ -3,6 +3,7 @@ const E=require('./public/poker-engine');
 const PokerAI=require('./poker-ai');
 const Avatars=require('./public/avatars');
 const RunoutTimeline=require('./public/runout-timeline');
+const {snapshotDelta}=require('./snapshot-delta');
 const DEFAULT_TIMING={deal:1800,street:1200,runout:3000,action:350,ai:1100,turn:60000,offlineTurn:30000,reconnectGrace:10000,reserve:1800000,vote:20000};
 const PHASE={pre_flop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',hand_over:'结算'};
 const ACTION={fold:'弃牌 FOLD',check:'过牌 CHECK',call:'跟注 CALL',raise:'加注 RAISE',allin:'梭哈 ALL IN'};
@@ -112,6 +113,7 @@ class RoomManager {
     person.ready=person.id===0||keepReady&&person.ready;
     if(typeof data.clientId==='string'&&/^[a-zA-Z0-9-]{16,100}$/.test(data.clientId))person.clientId=data.clientId;
     ws.roomCode=code;ws.seatId=person.id;ws.playerName=person.name;ws.eventCursor=Number.isSafeInteger(data.afterEvent)?Math.max(0,data.afterEvent):0;
+    ws.acceptsDelta=data.snapshotFormat===2;ws.sentSnapshot=null;
     this.connections.get(code).set(person.id,ws);
     this.addGameSeat(room,person);
     const p=room.game?.players.find(p=>p.id===person.id);
@@ -146,13 +148,15 @@ class RoomManager {
         privateReveal:!!g.privateReveals?.[p.id]?.includes(viewer),
         holeCards:p.id===viewer||(reveal&&((g.showdownOccurred===true&&!p.folded)||p.showFolded))||g.privateReveals?.[p.id]?.includes(viewer)?p.holeCards:[]}))};
   }
-  snapshot(room,ws){
+  snapshot(room,ws,allowDelta=false){
+    if(ws.readyState!==1)return;
     const now=Date.now();
     this.revealRunoutHistory(room,now);
     const presentation=room.presentation?.timeline&&now>=room.blockedUntil?null:room.presentation;
-    const events=room.history.filter(event=>event.id>(ws.eventCursor||0)).slice(0,25);
+    const cursor=ws.eventCursor||0;
+    const events=room.history.slice(cursor,cursor+25);
     if(events.length)ws.eventCursor=events.at(-1).id;
-    send(ws,{type:'snapshot',version:room.version,serverTime:now,roomCode:room.code,seatId:ws.seatId,isHost:ws.seatId===0,
+    const state={type:'snapshot',version:room.version,serverTime:now,roomCode:room.code,seatId:ws.seatId,isHost:ws.seatId===0,
       commandSeq:room.people.get(ws.seatId)?.commandSeq||0,settings:room.settings,maxPlayers:room.maxPlayers,aiSlots:room.aiSlots,
       seats:Array.from({length:room.game?TABLE_LIMIT:Math.max(...room.people.keys())+1},(_,id)=>{const p=room.people.get(id);return p&&!p.retired?{id:'player-'+id,name:p.name,avatar:p.avatar,isHost:id===0,ready:p.ready,connected:p.connected}:null;}),
       game:this.serialize(room,ws.seatId,now),presentation,interactiveAt:room.blockedUntil,turnDeadline:this.turnDeadline(room),paused:room.paused,
@@ -160,9 +164,16 @@ class RoomManager {
       waiting:room.game?null:this.waitingStatus(room),
       reconnectingPlayers:room.game?.phase==='hand_over'?this.waitingForReconnect(room,now).map(person=>person.name):[],
       reportId:room.reportId,reportPending:!!room.reportError,
-      events,hasMore:ws.eventCursor<room.history.length,lastEventId:room.history.length,...this.extraSnapshot(room,ws.seatId)});
+      events,hasMore:ws.eventCursor<room.history.length,lastEventId:room.history.length,...this.extraSnapshot(room,ws.seatId)};
+    const full=JSON.stringify(state);
+    if(!ws.acceptsDelta){ws.send(full);return;}
+    const previous=ws.sentSnapshot;
+    ws.sentSnapshot=JSON.parse(full);
+    const delta=allowDelta&&previous?.version===state.version-1?snapshotDelta(previous,ws.sentSnapshot):null;
+    const packet=delta&&JSON.stringify(delta);
+    ws.send(packet&&packet.length<full.length?packet:full);
   }
-  publish(room){this.revealRunoutHistory(room);this.removeRetiredBots(room);this.updateReport(room);room.version++;room.lastActivity=Date.now();for(const ws of this.connections.get(room.code)?.values()||[])this.snapshot(room,ws);}
+  publish(room){this.revealRunoutHistory(room);this.removeRetiredBots(room);this.updateReport(room);room.version++;room.lastActivity=Date.now();for(const ws of this.connections.get(room.code)?.values()||[])this.snapshot(room,ws,true);}
   updateReport(room){
     if(!room.statistics||room.reportId||room.game?.phase!=='tournament_over'||Date.now()<room.blockedUntil||Date.now()<(room.reportRetryAt||0))return;
     try{this.check(room);this.stats.settleHand(room);this.stats.finish(room);room.reportError=false;}
@@ -179,13 +190,16 @@ class RoomManager {
     }
   }
   history(room,ws,after){this.revealRunoutHistory(room);const events=room.history.slice(Math.max(0,Number(after)||0),Math.max(0,Number(after)||0)+25);if(events.length)ws.eventCursor=events.at(-1).id;send(ws,{type:'history',events,hasMore:ws.eventCursor<room.history.length,lastEventId:room.history.length});}
-  ack(room,ws,data,result){send(ws,{type:'ack',requestId:data.requestId,commandSeq:data.commandSeq,command:data.type,...result});this.snapshot(room,ws);}
+  ack(room,ws,data,result,published=false){
+    send(ws,{type:'ack',requestId:data.requestId,commandSeq:data.commandSeq,command:data.type,...result});
+    if(!published)this.snapshot(room,ws);
+  }
   handle(ws,data){
     if(data.type==='joinRoom'){if(!ws.roomCode)this.join(ws,data);return;}
     const room=this.games.get(ws.roomCode);
     if(data.type==='ping'){send(ws,{type:'pong',nonce:data.nonce,serverTime:Date.now(),version:room?.version||0});return;}
     if(!room||this.connections.get(room.code)?.get(ws.seatId)!==ws)return;
-    if(data.type==='sync'){ws.eventCursor=Math.max(0,Number(data.afterEvent)||0);this.snapshot(room,ws);return;}
+    if(data.type==='sync'){ws.eventCursor=Math.max(0,Number.isSafeInteger(data.afterEvent)?data.afterEvent:0);this.snapshot(room,ws);return;}
     if(data.type==='history'){this.history(room,ws,data.afterEvent);return;}
     const person=room.people.get(ws.seatId);
     if(data.type==='leaveRoom'){this.leave(ws,data.permanent===true);return;}
@@ -198,7 +212,7 @@ class RoomManager {
     try{result=this.command(room,person,data)||{ok:true};if(room.game)this.check(room);}
     catch(error){console.error('Room command failed:',error.message);room.paused=true;this.event(room,'system','系统检测到异常，已暂停操作以保护筹码，请同步或联系房主。');result={ok:false,message:'牌局异常，已暂停以保护筹码'};}
     person.receipts.set(data.requestId,result);if(person.receipts.size>64)person.receipts.delete(person.receipts.keys().next().value);
-    this.publish(room);this.ack(room,ws,data,result);
+    this.publish(room);this.ack(room,ws,data,result,true);
   }
   command(room,person,data){
     const g=room.game,fail=message=>({ok:false,message});

@@ -111,7 +111,7 @@ const {passwordRecord}=require('../access');
       let requesting=false;
       socket.send=payload=>{if(JSON.parse(payload).type==='sync')requesting=true;send(payload);};
       socket.onmessage=event=>{
-        if(JSON.parse(event.data).type==='snapshot'&&!requesting)return;
+        if(['snapshot','delta'].includes(JSON.parse(event.data).type)&&!requesting)return;
         receive(event);
         if(requesting){socket.send=send;socket.onmessage=receive;}
       };
@@ -123,6 +123,23 @@ const {passwordRecord}=require('../access');
     await third.waitForFunction(rev=>clientGameState?.revision===rev,room.game.revision,{timeout:8500});
     assert.equal(await third.evaluate(()=>ws===window.__originalSocket),true);
     checks.push('heartbeat version detects a missed action and restores the current turn on the same connection');
+    await third.evaluate(()=>{
+      const socket=ws,receive=socket.onmessage;
+      let dropped=false;
+      socket.onmessage=event=>{
+        if(JSON.parse(event.data).type==='delta'&&!dropped){dropped=true;return;}
+        socket.onmessage=receive;
+        receive(event);
+      };
+    });
+    roomManager.event(room,'chat','Lost delta history',{name:'test'});
+    roomManager.publish(room);
+    roomManager.event(room,'chat','Delta after the gap',{name:'test'});
+    roomManager.publish(room);
+    await third.locator('#chatBox').getByText('Lost delta history').waitFor({timeout:3500});
+    await third.locator('#chatBox').getByText('Delta after the gap').waitFor({timeout:3500});
+    assert.equal(await third.evaluate(()=>ws===window.__originalSocket),true);
+    checks.push('out-of-sequence deltas request a full state and recover the missing journal events');
     assert.match(await third.locator('#actionAnnouncement').textContent(),/跟注 \d+/);assert.ok((await third.locator('.player-action').allTextContents()).some(t=>/跟注\s*\d+/.test(t)));checks.push('persistent per-player action and large announcement');
     const before=await current(guest),cards=before.players[1].holeCards;
     await guest.reload();await guest.waitForFunction(()=>clientGameState?.handNumber===1&&mySeatId===1);
@@ -167,7 +184,7 @@ const {passwordRecord}=require('../access');
       for(const page of pages)await page.locator('#resultScreen').waitFor({state:'visible'});
       if(hand===1){
         // Drop all acknowledgements/state for a loan, then let the pending-operation watchdog recover.
-        await guest.evaluate(()=>{window.__originalReceiver=ws.onmessage;ws.onmessage=event=>{if(typeof event.data==='string'){const m=JSON.parse(event.data);if(m.type==='ack'||m.type==='snapshot')return;}window.__originalReceiver(event);};});
+        await guest.evaluate(()=>{window.__originalReceiver=ws.onmessage;ws.onmessage=event=>{if(typeof event.data==='string'){const m=JSON.parse(event.data);if(['ack','snapshot','delta'].includes(m.type))return;}window.__originalReceiver(event);};});
         await guest.locator('#bankBtn').click();await guest.locator('#bankAmount').fill('500');await guest.locator('#bankBorrowBtn').click();
         await host.waitForFunction(()=>g.players[1].bankDebt===500);
         await guest.evaluate(()=>ws.onmessage=window.__originalReceiver);

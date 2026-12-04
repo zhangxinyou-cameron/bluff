@@ -1,4 +1,4 @@
-importScripts('/poker-engine.js');
+importScripts('/poker-engine.js' + self.location.search);
 
 const { createDeck, evalBest, cmpHand } = PokerEngine;
 

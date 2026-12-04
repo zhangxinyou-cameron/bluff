@@ -52,8 +52,8 @@ const { passwordRecord } = require('../access');
     await host.locator('#createBtn').click();
     await host.locator('#waitTip').filter({ hasText: '房间已创建' }).waitFor();
     const room = await host.locator('#displayRoomCode').textContent();
-    await host.waitForFunction(() => document.getElementById('audioStatus').textContent.includes('72 BPM'));
-    assert.ok(await host.evaluate(() => window.__audioStarts >= 2), 'Music and the first click both start audio');
+    await host.waitForFunction(() => window.__audioStarts > 0);
+    assert.match(await host.locator('#audioStatus').textContent(), /开牌后播放/);
     await host.locator('.sound-settings summary').click();
     await host.locator('#nextTrackBtn').click();
     await host.locator('#trackTitle').filter({hasText:'雨后慢拍'}).waitFor();
@@ -61,6 +61,7 @@ const { passwordRecord } = require('../access');
     await host.locator('#trackTitle').filter({hasText:'窗边月色'}).waitFor();
     await host.locator('#nextTrackBtn').click();
     await host.locator('#trackTitle').filter({hasText:'午夜河岸'}).waitFor();
+    await host.waitForFunction(() => document.getElementById('audioStatus').textContent.includes('72 BPM'));
     await host.locator('.sound-settings summary').click();
     for (const [width, height] of sizes) {
       await host.setViewportSize({ width, height });

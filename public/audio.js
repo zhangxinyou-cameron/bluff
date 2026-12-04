@@ -14,14 +14,15 @@
     for (const key of ['music', 'sfx']) if (typeof saved[key] === 'boolean') preferences[key] = saved[key];
     for (const key of ['musicVolume', 'sfxVolume']) if (Number.isFinite(saved[key])) preferences[key] = Math.max(0, Math.min(100, saved[key]));
   } catch (_) {}
-  let context, musicGain, sfxGain, musicSource, musicLoading;
-  let trackIndex = 0, musicNode = null, trackTimer = null, switchId = 0;
+  let context, musicGain, sfxGain, musicElement, musicLoading;
+  let trackIndex = 0, musicTimer = null, switchId = 0;
   let unlocked = false;
   const buffers = new Map();
   const loads = new Map();
   const voices = new Set();
   const names = ['tap', 'chips', 'ready', 'deal', 'fold', 'leave'];
   const status = text => { byId('audioStatus').textContent = text; };
+  const asset = url => window.RiverBoot?.assetVersion ? url + '?v=' + window.RiverBoot.assetVersion : url;
   function save() { try { localStorage.setItem('river_audio', JSON.stringify(preferences)); } catch (_) {} }
   function refresh() {
     for (const key of ['music', 'sfx']) {
@@ -41,7 +42,7 @@
     if (buffers.has(name)) return Promise.resolve();
     if (loads.has(name)) return loads.get(name);
     const request = (async () => {
-      const response = await fetch('/audio/' + name + '.wav');
+      const response = await fetch(asset('/audio/' + name + '.wav'));
       if (!response.ok || !response.headers.get('content-type')?.startsWith('audio/')) throw new Error('Audio unavailable');
       const buffer = await context.decodeAudioData(await response.arrayBuffer());
       buffers.set(name, buffer);
@@ -49,42 +50,36 @@
     loads.set(name, request);
     return request;
   }
-  function startMusic() {
-    if (!preferences.music || musicSource || musicLoading || document.hidden) return;
-    musicLoading = switchTrack(trackIndex).finally(() => { musicLoading = null; });
+  function scheduleMusic() {
+    if (!unlocked || !context || !preferences.music || musicElement?.src || musicTimer || document.hidden) return;
+    if (!(typeof clientGameState !== 'undefined' && clientGameState)) return;
+    musicTimer = setTimeout(() => {
+      musicTimer = null;
+      if (preferences.music && !document.hidden && !musicElement?.src) void switchTrack(trackIndex);
+    }, 1500);
   }
-  async function switchTrack(index) {
-    if (!context) return;
-    const id = ++switchId;
-    clearTimeout(trackTimer);
-    const target = (index+tracks.length)%tracks.length;
-    try {
-      if (!buffers.has(tracks[target].file)) status('正在加载曲目…');
-      await load(tracks[target].file);
-      if (id!==switchId || !preferences.music || document.hidden) return;
-      const oldSource=musicSource, oldNode=musicNode;
-      trackIndex=target;
-      musicSource=context.createBufferSource();
-      musicNode=context.createGain();
-      musicSource.buffer=buffers.get(tracks[target].file);
-      musicSource.loop=true;
-      const now=context.currentTime;
-      musicNode.gain.setValueAtTime(0,now);
-      musicNode.gain.linearRampToValueAtTime(1,now+.7);
-      musicSource.connect(musicNode); musicNode.connect(musicGain); musicSource.start();
-      if (oldSource) {
-        oldNode.gain.cancelScheduledValues(now);
-        oldNode.gain.setValueAtTime(oldNode.gain.value,now);
-        oldNode.gain.linearRampToValueAtTime(0,now+.7);
-        oldSource.onended=()=>{oldSource.disconnect();oldNode.disconnect();};
-        oldSource.stop(now+.75);
-      }
-      byId('trackTitle').textContent=tracks[target].title;
-      status(`慢拍爵士 · ${tracks[target].bpm} BPM · ${target+1}/${tracks.length}`);
-      if (preferences.music) {
-        trackTimer=setTimeout(()=>{void switchTrack(trackIndex+1);},(musicSource.buffer.duration-.8)*1000);
-      }
-    } catch (_) { status('曲目加载失败，点击下一首重试'); }
+  function startMusic() {
+    if (!musicElement || !preferences.music || document.hidden || !musicElement.paused || musicLoading) return musicLoading;
+    const id = switchId;
+    const track = tracks[trackIndex];
+    const playing = musicElement.play().then(() => {
+      if (id === switchId && preferences.music) status(`慢拍爵士 · ${track.bpm} BPM · ${trackIndex+1}/${tracks.length}`);
+    }).catch(error => {
+      if (id !== switchId || error.name === 'AbortError') return;
+      status(error.name === 'NotAllowedError' ? '点音乐按钮播放' : '曲目加载失败，点击下一首重试');
+    }).finally(() => { if (musicLoading === playing) musicLoading = null; });
+    musicLoading = playing;
+    return playing;
+  }
+  function switchTrack(index) {
+    if (!musicElement || !preferences.music || document.hidden) return;
+    switchId++;
+    musicLoading = null;
+    trackIndex = (index+tracks.length)%tracks.length;
+    byId('trackTitle').textContent = tracks[trackIndex].title;
+    status('正在缓冲曲目…');
+    musicElement.src = asset('/audio/' + tracks[trackIndex].file + '.mp3');
+    return startMusic();
   }
   async function unlock() {
     unlocked = true;
@@ -96,6 +91,10 @@
         context = new AudioContext();
         musicGain = context.createGain();
         sfxGain = context.createGain();
+        musicElement = new Audio();
+        musicElement.preload = 'none';
+        context.createMediaElementSource(musicElement).connect(musicGain);
+        musicElement.addEventListener('ended', () => { void switchTrack(trackIndex+1); });
         musicGain.gain.value = 0;
         sfxGain.gain.value = 0;
         const compressor = context.createDynamicsCompressor();
@@ -122,9 +121,8 @@
   }
   function prepareAudio() {
     void unlock().then(() => {
-      if (!context || !preferences.music || musicSource || musicLoading) return;
-      if (document.readyState === 'complete') startMusic();
-      else window.addEventListener('load', startMusic, { once: true });
+      if (musicElement?.src) void startMusic();
+      else scheduleMusic();
     });
   }
   function play(name) {
@@ -159,16 +157,19 @@
   document.addEventListener('change', event => { if (event.target.matches('select, input[type="range"]')) play('tap'); }, { capture: true });
   for (const key of ['music', 'sfx']) byId(key + 'Toggle').addEventListener('click', () => {
     preferences[key] = !preferences[key];
-    refresh(); save(); prepareAudio();
+    refresh(); save(); void unlock();
     if (key === 'sfx' && preferences.sfx) play('tap');
     if (key === 'music') {
-      clearTimeout(trackTimer);
-      if (preferences.music && musicSource) trackTimer=setTimeout(()=>{void switchTrack(trackIndex+1);},Math.max(1,musicSource.buffer.duration-.8)*1000);
+      clearTimeout(musicTimer);
+      musicTimer = null;
+      if (!preferences.music) musicElement?.pause();
+      else if (musicElement?.src) void startMusic();
+      else void switchTrack(trackIndex);
     }
   });
-  byId('nextTrackBtn').addEventListener('click', async () => {
+  byId('nextTrackBtn').addEventListener('click', () => {
     preferences.music=true;refresh();save();
-    await unlock();await switchTrack(trackIndex+1);
+    void unlock();void switchTrack(trackIndex+1);
   });
   async function playPack(url){
     if(!context||!preferences.sfx||document.hidden||!/^\/audio\/packs\/[\w\-/]+\.(wav|mp3|ogg)$/.test(url))return;
@@ -188,15 +189,19 @@
       if(!document.hidden)play(key);
     }catch(_){/* Missing optional packs leave the text message fully usable. */}
   }
-  window.RiverAudio={play,playPack};
+  window.RiverAudio={play,playPack,scheduleMusic};
   for (const key of ['musicVolume', 'sfxVolume']) byId(key).addEventListener('input', event => {
     preferences[key] = Number(event.target.value);
     refresh(); save();
   });
   document.addEventListener('visibilitychange', () => {
     if (!context || !unlocked) return;
-    if (document.hidden) { clearTimeout(trackTimer); context.suspend().catch(() => {}); }
-    else { prepareAudio(); if (preferences.music && musicSource) trackTimer=setTimeout(()=>{void switchTrack(trackIndex+1);},musicSource.buffer.duration*1000); }
+    if (document.hidden) {
+      clearTimeout(musicTimer);
+      musicTimer=null;
+      musicElement?.pause();
+      context.suspend().catch(() => {});
+    } else prepareAudio();
   });
   refresh();
 })();

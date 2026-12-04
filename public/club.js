@@ -74,18 +74,31 @@
   const rankTabs = [['rank', '个人积分'], ['team-rank', '团队积分'], ['operation-rank', '操作评分']];
   const pennant = () => el('span', { className: 'river-pennant', 'aria-hidden': 'true' }, '♦');
   const hashKey = () => location.hash.slice(1) || 'overview';
+  const panelBuilders = new WeakMap();
+  function buildPanel(panel) {
+    const build = panelBuilders.get(panel);
+    if (!build) return;
+    panelBuilders.delete(panel);
+    build();
+  }
   function applyLeagueTabs() {
     const key = hashKey();
     const pane = rankTabs.some(([id]) => id === key) ? 'rank' : key;
     const panels = [...view.querySelectorAll('[data-league-panel]')];
     const active = panels.some(panel => panel.dataset.leaguePanel === pane) ? pane : 'overview';
-    for (const panel of panels) panel.hidden = panel.dataset.leaguePanel !== active;
+    for (const panel of panels) {
+      panel.hidden = panel.dataset.leaguePanel !== active;
+      if (!panel.hidden) buildPanel(panel);
+    }
     for (const link of view.querySelectorAll('[data-league-tab]')) {
       if (link.dataset.leagueTab === active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
     const rank = active === 'rank' ? key : 'rank';
-    for (const panel of view.querySelectorAll('[data-rank-panel]')) panel.hidden = panel.dataset.rankPanel !== rank;
+    for (const panel of view.querySelectorAll('[data-rank-panel]')) {
+      panel.hidden = panel.dataset.rankPanel !== rank;
+      if (!panel.hidden && active === 'rank') buildPanel(panel);
+    }
     for (const link of view.querySelectorAll('[data-rank-tab]')) {
       if (link.dataset.rankTab === rank) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
@@ -547,7 +560,7 @@
     const netPoints = league.format === 'points:2';
     const canCancel = !!active && (owner || active.owner === me);
     const matchPanel = active ? matchRoom(league, active) : null;
-    const history = panel('比赛记录', league.matches.length ? list([...league.matches].reverse().map(match => {
+    const history = () => panel('比赛记录', league.matches.length ? list([...league.matches].reverse().map(match => {
       const text = match.voidReason ? '已作废 · ' + match.voidReason : states[match.status];
       const teamResult = league.ledger.find(entry => entry.id === match.id)?.teams || [];
       const description = teamResult.map(team => {
@@ -563,7 +576,7 @@
           description ? muted(description) : null),
         row(personalResult, match.status === 'completed' ? leagueReportLink('查看赛报', match.id, 'reports') : null));
     })) : muted('尚无比赛。'));
-    const personal = panel('个人积分榜', standings(['排名', '玩家', '场数', '手数', netPoints?'场均积分 BB':'场均分',
+    const personal = () => panel('个人积分榜', standings(['排名', '玩家', '场数', '手数', netPoints?'场均积分 BB':'场均分',
       netPoints?'累计积分 BB':'总分', '净收益筹码', ...(netPoints?[]:['净收益 BB']), 'BB/100'],
       league.players.map(player => [player.place || '待达标', personName(player), player.matches, player.hands,
         number(player.average), number(player.points), number(player.profit), ...(netPoints?[]:[number(player.bb)]), number(player.bb100)]),
@@ -571,20 +584,41 @@
     const expanded = new Set([...view.querySelectorAll('details[open]')].map(node =>
       node.dataset.openKey || node.querySelector('summary').textContent));
     const detailedRanks = new Set([...view.querySelectorAll('.club-show-extra')].map(node => node.closest('[data-rank-panel]')?.dataset.rankPanel));
-    const rowsByUid = new Map(league.players.map(player => [player.uid, player]));
-    const operations = operationBoard(league.operationOrder.map(uid => rowsByUid.get(uid)), league);
-    operations.id = 'operation-rank';
+    const operations = () => {
+      const rowsByUid = new Map(league.players.map(player => [player.uid, player]));
+      const board = operationBoard(league.operationOrder.map(uid => rowsByUid.get(uid)), league);
+      board.id = 'operation-rank';
+      return board;
+    };
     const invite = league.endedAt ? null : action('复制联赛邀请', async () => {
         const url = new URL(leagueUrl(league.code), location.origin).href;
         try { await navigator.clipboard.writeText(url); tell('邀请链接已复制'); }
         catch { prompt('复制联赛邀请链接', url); }
       }, true);
     const hasManagement = owner || canCancel;
-    const ratingDetails = league.players.length ? el('details', { className: 'club-details club-panel' }, el('summary', {}, '联赛六维与称号'),
-      ratingHelp(), muted('联赛优先使用新版计分场，历史赛报保留原有口径。')) : null;
-    if (ratingDetails) ratingDetails.addEventListener('toggle', () => {
-      if (ratingDetails.open && !ratingDetails.querySelector('.club-grid')) ratingDetails.append(grid(league.players.map(dimensionsCard)));
-    });
+    const ratingDetails = () => {
+      if (!league.players.length) return null;
+      const details = el('details', { className: 'club-details club-panel' }, el('summary', {}, '联赛六维与称号'),
+        ratingHelp(), muted('联赛优先使用新版计分场，历史赛报保留原有口径。'));
+      details.addEventListener('toggle', () => {
+        if (details.open && !details.querySelector('.club-grid')) details.append(grid(league.players.map(dimensionsCard)));
+      });
+      return details;
+    };
+    function restorePanels(root) {
+      for (const details of root.querySelectorAll('details')) {
+        if (expanded.has(details.dataset.openKey || details.querySelector('summary').textContent)) details.open = true;
+      }
+    }
+    function lazy(attributes, build) {
+      const element = el('div', attributes);
+      panelBuilders.set(element, () => {
+        element.append(...content([build()]));
+        restorePanels(element);
+        if (detailedRanks.has(element.dataset.rankPanel)) element.querySelector('.club-table-toggle')?.click();
+      });
+      return element;
+    }
     const focusedTab = document.activeElement?.getAttribute('data-league-tab') ?? document.activeElement?.getAttribute('data-rank-tab');
     display(el('header', { className: 'club-season-head' },
       el('div', { className: 'club-season-top' },
@@ -600,19 +634,14 @@
         el('h2', {}, '赛季榜单'), muted(`上榜至少 ${league.minMatches} 场 · ${netPoints?'每 1 BB 计 1 分':`每场至少 ${league.minHands} 手`}`)),
         el('nav', { className: 'club-rank-tabs', 'aria-label': '榜单类别' },
           rankTabs.map(([key, label]) => leagueTabLink(label, key, { 'data-rank-tab': key }))),
-        el('div', { 'data-rank-panel': 'rank' }, personal, ratingDetails),
-        el('div', { 'data-rank-panel': 'team-rank' }, showTeamRank(league, flags)),
-        el('div', { 'data-rank-panel': 'operation-rank' }, operations)),
-      el('div', { 'data-league-panel': 'reports', hidden: true }, history),
-      el('div', { 'data-league-panel': 'teams', hidden: true }, teamsView(league, flags)),
-      hasManagement ? el('div', { 'data-league-panel': 'management', hidden: true }, matchManagement(league, canCancel ? active : null, owner)) : null);
+        lazy({ 'data-rank-panel': 'rank' }, () => [personal(), ratingDetails()]),
+        lazy({ 'data-rank-panel': 'team-rank' }, () => showTeamRank(league, flags)),
+        lazy({ 'data-rank-panel': 'operation-rank' }, operations)),
+      lazy({ 'data-league-panel': 'reports', hidden: true }, history),
+      lazy({ 'data-league-panel': 'teams', hidden: true }, () => teamsView(league, flags)),
+      hasManagement ? lazy({ 'data-league-panel': 'management', hidden: true }, () => matchManagement(league, canCancel ? active : null, owner)) : null);
     applyLeagueTabs();
-    for (const details of view.querySelectorAll('details')) {
-      if (expanded.has(details.dataset.openKey || details.querySelector('summary').textContent)) details.open = true;
-    }
-    for (const rank of detailedRanks) {
-      view.querySelector(`[data-rank-panel="${rank}"] .club-table-toggle`)?.click();
-    }
+    restorePanels(view);
     if (focusedTab) {
       view.querySelector(`[data-league-tab="${focusedTab}"], [data-rank-tab="${focusedTab}"]`)?.focus({ preventScroll: true });
     }
@@ -676,7 +705,7 @@
 
   run(async () => {
     try {
-      identity = await request('/api/me');
+      identity = window.RiverBoot?.identity || await request('/api/me');
       document.getElementById('leagueNav').hidden = !identity.leagues;
       if (!reportId) document.getElementById(params.has('profile') ? 'profileNav' : 'leagueNav').setAttribute('aria-current', 'page');
       if (reportId) await showReport();
