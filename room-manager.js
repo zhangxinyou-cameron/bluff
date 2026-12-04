@@ -3,7 +3,7 @@ const E=require('./public/poker-engine');
 const PokerAI=require('./poker-ai');
 const Avatars=require('./public/avatars');
 const RunoutTimeline=require('./public/runout-timeline');
-const DEFAULT_TIMING={deal:1800,street:1200,runout:3000,action:350,ai:1100,turn:60000,reconnectGrace:10000,reserve:1800000,vote:20000};
+const DEFAULT_TIMING={deal:1800,street:1200,runout:3000,action:350,ai:1100,turn:60000,offlineTurn:30000,reconnectGrace:10000,reserve:1800000,vote:20000};
 const PHASE={pre_flop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',hand_over:'结算'};
 const ACTION={fold:'弃牌 FOLD',check:'过牌 CHECK',call:'跟注 CALL',raise:'加注 RAISE',allin:'梭哈 ALL IN'};
 const STREET_NAME={3:'翻牌',4:'转牌',5:'河牌'};
@@ -155,7 +155,7 @@ class RoomManager {
     send(ws,{type:'snapshot',version:room.version,serverTime:now,roomCode:room.code,seatId:ws.seatId,isHost:ws.seatId===0,
       commandSeq:room.people.get(ws.seatId)?.commandSeq||0,settings:room.settings,maxPlayers:room.maxPlayers,aiSlots:room.aiSlots,
       seats:Array.from({length:room.game?TABLE_LIMIT:Math.max(...room.people.keys())+1},(_,id)=>{const p=room.people.get(id);return p&&!p.retired?{id:'player-'+id,name:p.name,avatar:p.avatar,isHost:id===0,ready:p.ready,connected:p.connected}:null;}),
-      game:this.serialize(room,ws.seatId,now),presentation,interactiveAt:room.blockedUntil,turnDeadline:room.deadline,paused:room.paused,
+      game:this.serialize(room,ws.seatId,now),presentation,interactiveAt:room.blockedUntil,turnDeadline:this.turnDeadline(room),paused:room.paused,
       league:room.leagueMatch?{id:room.leagueMatch.id,code:room.leagueMatch.leagueCode,name:room.leagueMatch.name}:null,
       waiting:room.game?null:this.waitingStatus(room),
       reconnectingPlayers:room.game?.phase==='hand_over'?this.waitingForReconnect(room,now).map(person=>person.name):[],
@@ -324,6 +324,13 @@ class RoomManager {
     if(room.presentation&&timeline)room.presentation.timeline=timeline;
     room.aiDue=room.blockedUntil+this.timing.ai;room.deadline=room.blockedUntil+this.timing.turn;
   }
+  turnDeadline(room){
+    const game=room.game;
+    if(!game||!E.betting(game))return room.deadline;
+    const actor=room.people.get(game.players[game.currentPlayerIndex]?.id);
+    if(!actor||actor.connected||!actor.offlineAt)return room.deadline;
+    return Math.min(room.deadline,Math.max(room.blockedUntil,actor.offlineAt+this.timing.offlineTurn));
+  }
   act(room,seatId,action,amount,expected,automatic=false){
     const g=room.game,p=g.players.find(p=>p.id===seatId);const before=p&&{chips:p.chips,bet:p.currentBet,currentBet:g.currentBet,minRaise:g.minRaise,betLevel:g.betLevel||0,phase:g.phase,cards:g.communityCards.length};
     const decision=this.stats?.beforeAction(room,p,automatic,expected);
@@ -490,7 +497,7 @@ class RoomManager {
           try{decision=PokerAI.decide(PokerAI.observe(g,actor.id,room.history));}catch(error){console.error('AI decision fallback:',error.message);decision=fallback;}
           const result=this.act(room,actor.id,decision.action,decision.amount);if(!result.ok)this.act(room,actor.id,fallback.action);
           this.check(room);this.publish(room);
-        }else if(!actor.isAI&&now>=room.deadline){this.act(room,actor.id,g.currentBet===actor.currentBet?'check':'fold',undefined,undefined,true);this.check(room);this.publish(room);}
+        }else if(!actor.isAI&&now>=this.turnDeadline(room)){this.act(room,actor.id,g.currentBet===actor.currentBet?'check':'fold',undefined,undefined,true);this.check(room);this.publish(room);}
       }catch(error){room.paused=true;this.event(room,'system','异常检测已暂停牌局以保护筹码，请联系房主检查。');this.publish(room);console.error('Room watchdog:',error.message);}
     }
   }

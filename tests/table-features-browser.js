@@ -33,7 +33,10 @@ const {chromium}=require('playwright');const{server,wss,access,roomManager}=requ
     roomManager.check(room);hands.push({hand:room.game.handNumber,mode,boards:room.game.runoutBoards?.length||1,actions});
   }
   async function buyIn(){for(const p of room.game.players.filter(p=>p.connected!==false)){
-    const page=pages[p.id];await page.locator('#bankBtn').click();await page.locator('#bankAmount').fill('1000');await page.locator('#bankBorrowBtn').click();await idle(page);await page.getByRole('button',{name:'关闭银行'}).click();
+    const page=pages[p.id];
+    if(p.chips===0)await page.locator('#bankDialog[open]').waitFor();
+    else await page.locator('#bankBtn').click();
+    await page.locator('#bankAmount').fill('1000');await page.locator('#bankBorrowBtn').click();await idle(page);await page.getByRole('button',{name:'关闭银行'}).click();
   }}
   async function next(){const hand=room.game.handNumber;for(const p of room.game.players.filter(p=>!p.isAI&&!p.disconnected&&p.connected!==false)){await idle(pages[p.id]);await pages[p.id].locator('#nextHandBtn').click();}await host.waitForFunction(n=>g.handNumber===n,hand+1);}
   try{
@@ -70,13 +73,15 @@ const {chromium}=require('playwright');const{server,wss,access,roomManager}=requ
     await host.locator('#tableDeckMode').selectOption('standard');await idle(host);await next();assert.equal(room.game.variant,'standard');await finish('twice');assert.equal(room.game.runoutBoards.length,2);
     for(const page of pages){assert.equal(await page.locator('.board-result').count(),2);assert.ok(await page.locator('.pot-allocation small').count()>0);}checks.push('all four players explicitly agree to two boards and see per-board payouts');
     await buyIn();const old=room.game.players[3];const balance=[old.chips,old.bankDebt];
-    await pages[3].locator('#awayBtn').click();await pages[3].locator('#homeScreen').waitFor({state:'visible'});assert.equal(room.people.get(3).connected,false);
+    // These anonymous test seats resume with a saved token, so leave temporarily.
+    await pages[3].evaluate(()=>RiverSession.leave());await pages[3].locator('#homeScreen').waitFor({state:'visible'});assert.equal(room.people.get(3).connected,false);
     await pages[3].locator('#joinBtn').click();await pages[3].locator('#roomCodeInput').fill(code);await pages[3].locator('#confirmJoinBtn').click();await pages[3].waitForFunction(()=>mySeatId===3&&clientGameState?.handNumber===2);
     assert.deepEqual([room.game.players[3].chips,room.game.players[3].bankDebt],balance);checks.push('explicit leave then manual rejoin restores original position and account');
     await host.locator('#managePlayersBtn').click();await host.locator('#socialTarget').selectOption('3');await host.locator('#kickPlayerBtn').click();await idle(host);await host.getByRole('button',{name:'关闭互动'}).click();
     await pages[3].locator('#connectionText').filter({hasText:'移出'}).waitFor();assert.equal(room.game.players[3].disconnected,true);await pages[3].locator('#confirmJoinBtn').click();await pages[3].waitForFunction(()=>mySeatId===3&&wsConnected);assert.deepEqual([room.game.players[3].chips,room.game.players[3].bankDebt],balance);checks.push('host kick disconnects immediately; explicit rejoin restores the original seat and account');
     await host.locator('#tableDeckMode').selectOption('short');await idle(host);await next();assert.equal(room.game.variant,'short');await finish('once');assert.equal(room.game.runoutBoards,null);checks.push('one player declining runs a single board');
     await buyIn();await next();await finish('timeout');assert.equal(room.game.runoutBoards,null);checks.push('negotiation timeout resolves safely without stalling');
+    if(room.game.players[0].chips===0)await host.getByRole('button',{name:'关闭银行'}).click();
     await host.locator('#finishSessionBtn').click();await host.locator('.final-ranking').waitFor();assert.equal(await host.locator('.ranking-row').count(),4);roomManager.check(room);checks.push('final debt-adjusted ranking retains departed accounts');
     await fs.mkdir(path.join(__dirname,'screenshots'),{recursive:true});await host.screenshot({path:path.join(__dirname,'screenshots','table-features-final.png'),fullPage:true});assert.deepEqual(errors,[]);
     await fs.writeFile(path.join(__dirname,'table-features-report.json'),JSON.stringify({testedAt:new Date().toISOString(),checks,hands,result:'passed',limits:'Local Chrome independent contexts, mobile viewports; physical phones/WAN not tested'},null,2));

@@ -30,10 +30,17 @@ const {passwordRecord}=require('../access');
     const liveSocket=roomManager.connections.get(code).get(1);
     await guest.evaluate(()=>{
       window.__activeSocket=ws;
-      window.__receive=ws.onmessage;
+      const receive=ws.onmessage,send=ws.send.bind(ws);
+      let syncs=0;
+      ws.send=payload=>{if(JSON.parse(payload).type==='sync')syncs++;send(payload);};
       ws.onmessage=event=>{
-        if(typeof event.data==='string'&&JSON.parse(event.data).type==='snapshot')return;
-        window.__receive(event);
+        if(JSON.parse(event.data).type==='snapshot'){
+          if(syncs<2)return;
+          ws.onmessage=receive;
+          ws.send=send;
+          window.__retriedState=true;
+        }
+        receive(event);
       };
       let hidden=true;
       Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
@@ -42,25 +49,41 @@ const {passwordRecord}=require('../access');
       document.dispatchEvent(new Event('visibilitychange'));
       delete document.hidden;
     });
-    await guest.waitForTimeout(1800);
+    await guest.waitForFunction(()=>window.__retriedState,null,{timeout:6500});
     assert.equal(await guest.evaluate(()=>ws===window.__activeSocket&&wsConnected),true);
     assert.equal(await guest.locator('.action-call').isEnabled(),true);
     assert.equal(await guest.locator('#connectionBanner').getAttribute('data-state'),'ok');
     assert.equal(roomManager.connections.get(code).get(1),liveSocket);
-    checks.push('a delayed snapshot after returning keeps the healthy socket and active controls');
+    checks.push('one missing sync response is retried without replacing the healthy socket');
     const deadline=room.deadline,initialCards=first.holeCards;
+    const beforeReplacement=room.history.length;
     await guest.evaluate(()=>{
       ws.onmessage=()=>{};
       window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
     });
-    await guest.waitForFunction(()=>ws!==window.__activeSocket&&wsConnected);
+    await guest.waitForFunction(()=>ws!==window.__activeSocket&&wsConnected,null,{timeout:12500});
     assert.equal(room.deadline,deadline);
     assert.deepEqual((await current(guest)).players.find(player=>player.id===1).holeCards,initialCards);
-    checks.push('an unresponsive socket reconnects automatically without changing the turn or cards');
+    assert.ok(room.history.slice(beforeReplacement).every(event=>!event.text.includes('暂时断线')));
+    checks.push('an unresponsive socket is replaced without broadcasting an offline seat or changing the turn');
+    // Simulate a tab missing a pushed snapshot while WebSocket heartbeats still arrive.
+    await third.evaluate(()=>{
+      const socket=window.__originalSocket=ws,receive=socket.onmessage,send=socket.send.bind(socket);
+      let requesting=false;
+      socket.send=payload=>{if(JSON.parse(payload).type==='sync')requesting=true;send(payload);};
+      socket.onmessage=event=>{
+        if(JSON.parse(event.data).type==='snapshot'&&!requesting)return;
+        receive(event);
+        if(requesting){socket.send=send;socket.onmessage=receive;}
+      };
+    });
     const cdp=await host.context().newCDPSession(host);await cdp.send('Page.setWebLifecycleState',{state:'frozen'});
     const revision=room.game.revision;await act(guest,'call');assert.ok(room.game.revision>revision);checks.push('guest action progresses while host page is frozen');
     await cdp.send('Page.setWebLifecycleState',{state:'active'});await host.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
     await host.waitForFunction(rev=>g.revision===rev,room.game.revision);checks.push('background host restores latest snapshot');
+    await third.waitForFunction(rev=>clientGameState?.revision===rev,room.game.revision,{timeout:8500});
+    assert.equal(await third.evaluate(()=>ws===window.__originalSocket),true);
+    checks.push('heartbeat version detects a missed action and restores the current turn on the same connection');
     assert.match(await third.locator('#actionAnnouncement').textContent(),/跟注 \d+/);assert.ok((await third.locator('.player-action').allTextContents()).some(t=>/跟注\s*\d+/.test(t)));checks.push('persistent per-player action and large announcement');
     const before=await current(guest),cards=before.players[1].holeCards;
     await guest.reload();await guest.waitForFunction(()=>clientGameState?.handNumber===1&&mySeatId===1);

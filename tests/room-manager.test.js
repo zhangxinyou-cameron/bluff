@@ -127,6 +127,26 @@ test('timeout automatically folds or checks; host browser is not required to pro
   while(E.betting(f.room.game)){assert.ok(++steps<60);f.room.deadline=0;f.manager.tick();}
   assert.ok(f.room.history.some(e=>e.automatic));f.manager.check(f.room);
 });
+test('offline turns use a shorter shared deadline and a quick return restores the normal clock',t=>{
+  const f=fixture(t,3);f.start();
+  const {room,manager}=f,g=room.game,actor=g.players[g.currentPlayerIndex];
+  const socket=f.sockets[actor.id],observer=f.sockets.find(ws=>ws!==socket);
+  const token=socket.messages.find(message=>message.type==='joined').resumeToken;
+  const normalDeadline=room.deadline,cards=actor.holeCards;
+  manager.leave(socket);
+  const person=room.people.get(actor.id);
+  assert.equal(f.latest(observer).turnDeadline,person.offlineAt+manager.timing.offlineTurn);
+  assert.equal(room.deadline,normalDeadline);
+  const returned=f.join({resumeToken:token});
+  assert.equal(f.latest(returned).turnDeadline,normalDeadline);
+  assert.deepEqual(f.latest(returned).game.players.find(player=>player.id===actor.id).holeCards,cards);
+  manager.leave(returned);
+  person.offlineAt=Date.now()-manager.timing.offlineTurn-1;
+  const revision=g.revision;
+  manager.tick();
+  assert.ok(g.revision>revision);
+  assert.ok(room.history.some(event=>event.seatId===actor.id&&event.automatic));
+});
 test('all online people must confirm next hand',t=>{
   const f=fixture(t,3);f.start();const g=f.room.game;
   while(E.betting(g)){const p=g.players[g.currentPlayerIndex];f.command(f.sockets[p.id],'action',{action:'fold',handNumber:g.handNumber,revision:g.revision});}
