@@ -8,6 +8,15 @@ const {passwordRecord}=require('../access');
   const password='recovery-'+require('node:crypto').randomBytes(12).toString('hex');access.configure(await passwordRecord(password));
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base=`http://127.0.0.1:${server.address().port}/`;
+  const upgrade=server.listeners('upgrade')[0];
+  let stallUpgrade=null;
+  server.off('upgrade',upgrade);
+  server.on('upgrade',(request,socket,head)=>{
+    if(!stallUpgrade){upgrade(request,socket,head);return;}
+    const hold=stallUpgrade;
+    stallUpgrade=null;
+    hold(socket);
+  });
   const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}),errors=[],checks=[];
   async function open(room){
     const context=await browser.newContext({viewport:{width:390,height:844}});
@@ -72,11 +81,30 @@ const {passwordRecord}=require('../access');
       ws.onmessage=()=>{};
       window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
     });
-    await guest.waitForFunction(()=>ws!==window.__activeSocket&&wsConnected,null,{timeout:12500});
+    await guest.waitForFunction(()=>ws!==window.__activeSocket&&wsConnected,null,{timeout:3200});
     assert.equal(room.deadline,deadline);
     assert.deepEqual((await current(guest)).players.find(player=>player.id===1).holeCards,initialCards);
     assert.ok(room.history.slice(beforeReplacement).every(event=>!event.text.includes('暂时断线')));
     checks.push('an unresponsive socket is replaced without broadcasting an offline seat or changing the turn');
+    let stalledSocket;
+    try{
+      stallUpgrade=socket=>{stalledSocket=socket;socket.on('error',()=>{});};
+      await guest.evaluate(()=>{window.__closedSocket=ws;ws.close();});
+      await guest.waitForFunction(()=>ws!==window.__closedSocket&&ws.readyState===WebSocket.CONNECTING);
+      await guest.waitForTimeout(400);
+      assert.ok(stalledSocket,'the first reconnect reached the server and its upgrade is held');
+      await guest.evaluate(()=>{
+        window.__stalledBrowserSocket=ws;
+        window.dispatchEvent(new Event('online'));
+      });
+      await guest.waitForFunction(()=>ws!==window.__stalledBrowserSocket&&wsConnected,null,{timeout:3200});
+      assert.equal(room.deadline,deadline);
+      assert.deepEqual((await current(guest)).players.find(player=>player.id===1).holeCards,initialCards);
+      checks.push('network recovery replaces a held WebSocket handshake and restores the same turn');
+    }finally{
+      stallUpgrade=null;
+      stalledSocket?.destroy();
+    }
     // Simulate a tab missing a pushed snapshot while WebSocket heartbeats still arrive.
     await third.evaluate(()=>{
       const socket=window.__originalSocket=ws,receive=socket.onmessage,send=socket.send.bind(socket);
@@ -105,7 +133,7 @@ const {passwordRecord}=require('../access');
     async function checkOfflineTurn(){
       const turnRevision=room.game.revision;
       const actor=room.game.players[room.game.currentPlayerIndex],seatId=actor.id;
-      const page=pages[seatId],observer=pages.find(other=>other!==page);
+      const page=pages[seatId];
       const holeCards=actor.holeCards,deadline=room.deadline;
       await page.locator('#actionPanel button').first().waitFor();
       async function loseConnection(){
@@ -118,21 +146,15 @@ const {passwordRecord}=require('../access');
         await page.evaluate(()=>window.dispatchEvent(new Event('online')));
       }
       await loseConnection();
+      await page.waitForTimeout(5500);
+      assert.equal(room.game.revision,turnRevision);
       await goOnline();
       await page.waitForFunction(({seatId,turnRevision})=>wsConnected&&mySeatId===seatId&&
         (isHost?g:clientGameState)?.revision===turnRevision,{seatId,turnRevision},{timeout:4000});
       assert.equal(room.deadline,deadline);
       assert.deepEqual((await current(page)).players.find(p=>p.id===seatId).holeCards,holeCards);
-      checks.push('network recovery restores the original live turn before the five-second limit');
-
-      await loseConnection();
-      await observer.waitForFunction(rev=>(isHost?g:clientGameState)?.revision>rev,turnRevision,{timeout:8000});
-      assert.ok(room.history.some(event=>event.hand===3&&event.seatId===seatId&&event.automatic));
-      await goOnline();
-      await page.waitForFunction(({seatId,revision})=>wsConnected&&mySeatId===seatId&&
-        (isHost?g:clientGameState)?.revision===revision,{seatId,revision:room.game.revision},{timeout:4000});
-      assert.deepEqual((await current(page)).players.find(p=>p.id===seatId).holeCards,holeCards);
-      checks.push('the table advances after five offline seconds and returning reconnects to the updated turn');
+      assert.ok(await page.locator('#actionPanel button').first().isEnabled());
+      checks.push('the active player can still act after reconnecting from more than five seconds offline');
     }
     for(let hand=1;hand<=3;hand++){
       if(hand===3)await checkOfflineTurn();

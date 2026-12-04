@@ -6,7 +6,7 @@
   let leagueEntryPending=leagueMatchId!==null,leagueEntrySlowTimer=null;
   let identity=null;
   let entry=null,lastSnapshot=null,lastVersion=-1,clockOffset=0,lastReceived=0,lastPing=0,retry=0,reconnectTimer=null,watchdog=null,renderTimer=null;
-  const PING_INTERVAL=3000, SYNC_TIMEOUT=3500, LIVENESS_TIMEOUT=10000;
+  const PING_INTERVAL=3000, SYNC_TIMEOUT=3500, RESUME_TIMEOUT=1200, LIVENESS_TIMEOUT=10000;
   let connectionProbe=null,replacement=null,expectedVersion=-1,lastDeadlineProbe=0;
   let intentional=false,stopped=false,sequence=0,eventId=0,paintKey='',animationKey='',pending=null,historyLimit=100;
   const events=[],seen=new Set(),storageKey='river_room_resume_v2';
@@ -46,28 +46,38 @@
     clearTimeout(candidate.timer);
     candidate.socket.close();
   }
-  function verifyConnection(){
+  function verifyConnection({fast=false}={}){
     if(!entry||stopped||document.hidden)return;
     const socket=ws;
     if(socket?.readyState!==WebSocket.OPEN){connect();return;}
     if(expectedVersion>lastVersion)requireFreshState('收到新回合，正在同步最新牌局…');
     if(connectionProbe||replacement)return;
-    const probe={timer:null,attempts:0};
+    const probe={timer:null,attempts:0,nonce:Date.now(),answered:false};
     connectionProbe=probe;
     function requestState(){
       sync();
       probe.attempts++;
       probe.timer=setTimeout(()=>{
         if(connectionProbe!==probe||socket!==ws||stopped||document.hidden)return;
-        if(probe.attempts<2){requestState();return;}
+        if(probe.attempts<2&&(!fast||probe.answered)){requestState();return;}
         clearProbe();
         requireFreshState('牌桌同步超时，正在尝试恢复连接…');
         connect(true);
-      },SYNC_TIMEOUT);
+      },fast&&probe.attempts===1?RESUME_TIMEOUT:SYNC_TIMEOUT);
     }
     requestState();
-    lastPing=Date.now();
-    raw({type:'ping',nonce:lastPing});
+    lastPing=probe.nonce;
+    raw({type:'ping',nonce:probe.nonce});
+  }
+  function resumeConnection(networkChanged=false){
+    if(!entry||stopped||document.hidden)return;
+    if(ws?.readyState===WebSocket.CONNECTING){
+      if(networkChanged||Date.now()-lastReceived>=SYNC_TIMEOUT)connect(true);
+      return;
+    }
+    if(networkChanged)cancelReplacement();
+    clearProbe();
+    verifyConnection({fast:!!entry.resumeToken});
   }
   function requireFreshState(message){
     if(!wsConnected)return;
@@ -376,6 +386,7 @@
       if(data.type==='snapshot'){snapshot(data);return;}
       if(data.type==='history'){addEvents(data.events);if(data.hasMore)raw({type:'history',afterEvent:eventId});return;}
       if(data.type==='pong'){
+        if(connectionProbe&&data.nonce===connectionProbe.nonce)connectionProbe.answered=true;
         const elapsed=lastReceived-data.nonce;
         if(Number.isSafeInteger(data.nonce)&&elapsed>=0&&elapsed<=SYNC_TIMEOUT){
           clockOffset=data.serverTime-data.nonce-elapsed/2;
@@ -551,7 +562,7 @@
     const text=events.map(event=>`${new Date(event.time).toLocaleString('zh-CN')} 第${event.hand}手 ${event.kind==='chat'?event.name+'：':''}${event.text}`).join('\n');
     const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=`牌局-${roomCode}-记录.txt`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
-  node('reconnectBtn').onclick=()=>{if(stopped){const saved=readRegistry()[roomCode];if(saved?.rejoinToken){begin(roomCode,false);return;}location.reload();return;}verifyConnection();};
+  node('reconnectBtn').onclick=()=>{if(stopped){const saved=readRegistry()[roomCode];if(saved?.rejoinToken){begin(roomCode,false);return;}location.reload();return;}resumeConnection();};
   node('leagueEntryRetry').onclick=()=>location.reload();
   document.addEventListener('close',event=>{
     if(event.target===node('bankDialog')&&!event.target.open)autoBankHand=null;
@@ -560,20 +571,17 @@
   },true);
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){clearProbe();cancelReplacement();}
-    else verifyConnection();
+    else resumeConnection();
   });
-  window.addEventListener('online',()=>{
-    clearProbe();
-    verifyConnection();
-  });
-  window.addEventListener('pageshow',event=>{if(event.persisted)verifyConnection();});
+  window.addEventListener('online',()=>resumeConnection(true));
+  window.addEventListener('pageshow',event=>{if(event.persisted)resumeConnection();});
   window.addEventListener('error',()=>{if(entry&&!stopped)recover('检测到界面异常，正在自动同步');});
   window.addEventListener('unhandledrejection',()=>{if(entry&&!stopped)recover('检测到异步异常，正在自动同步');});
   watchdog=setInterval(()=>{
     if(!entry||stopped||document.hidden)return;
     if(ws?.readyState===WebSocket.OPEN){
       const time=Date.now();
-      if(time-lastReceived>LIVENESS_TIMEOUT){requireFreshState('暂未收到服务器响应，正在同步…');verifyConnection();return;}
+      if(time-lastReceived>LIVENESS_TIMEOUT){requireFreshState('暂未收到服务器响应，正在同步…');verifyConnection({fast:!!entry.resumeToken});return;}
       if(!wsConnected&&lastSnapshot){verifyConnection();return;}
       if(time-lastPing>PING_INTERVAL){lastPing=time;raw({type:'ping',nonce:lastPing});}
       if(pending&&time-pending.at>6000){status('操作响应较慢，正在核对处理结果，避免重复执行');verifyConnection();}
@@ -649,6 +657,6 @@
     if(identity?.profile)identity=await window.RiverAccount.request('/api/me',{avatar});
     window.RiverAvatars.save(avatar);
   }
-  window.RiverSession={sync,reconnect:verifyConnection,leave,clearResume:()=>{entry=null;save();},getDiagnostics:()=>({connected:wsConnected,retry,version:lastVersion,eventId,pending:pending?.type||null,interactiveAt:lastSnapshot?.interactiveAt,serverNow:now()}),command,saveHomeAvatar};
+  window.RiverSession={sync,reconnect:()=>resumeConnection(),leave,clearResume:()=>{entry=null;save();},getDiagnostics:()=>({connected:wsConnected,retry,version:lastVersion,eventId,pending:pending?.type||null,interactiveAt:lastSnapshot?.interactiveAt,serverNow:now()}),command,saveHomeAvatar};
   // Mobile bfcache freezes timers; keep them registered so pageshow can resume them.
 })();
