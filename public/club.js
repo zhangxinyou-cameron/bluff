@@ -465,13 +465,15 @@
         team.mvp.map(player => muted(`${player.name} · ${player.matches} 场 / ${player.hands} 手 · ${number(player.bb)} BB · ${number(player.bb100)} BB/100`))]))));
   }
 
-  function ratingHelp(version = 4, luckVersion = 2) {
+  function ratingHelp(version = 4, luckVersion = 3) {
     const notes = version === 1 ? legacyDimensionNotes : version === 2 ? previousDimensionNotes : dimensionNotes;
     const luckNote = luckVersion >= 2
       ? '按手牌与最后实际发出的公共牌组成的牌型计分。弃牌仍计入，至少发出翻牌才有样本。两组公共牌取平均，个人稀有牌型另有加分'
       : notes.luck;
     return el('details', { className: 'club-details' }, el('summary', {}, '六维评分口径'),
-      list(Object.entries(dimensionNames).map(([key, name]) => name + ' · ' + (key === 'luck' ? luckNote : notes[key]))),
+      list(Object.entries(dimensionNames).map(([key, name]) => name + ' · ' + (key === 'luck'
+        ? luckNote + (luckVersion >= 3 ? '。暗三条、顺子或更强的个人牌型在同一底池摊牌输给更大的牌会扣分' : '')
+        : notes[key]))),
       muted(version >= 4 ? '每项按 1–5 档显示。累计至少打过 10 手，且该项有 5 手样本才出分。5 档至少需要 12 手该项样本。称号看各项在同一档内的表现、相对特点和样本数。只有牌运样本时显示牌运称号。胜率和筹码期望为模型估算。' :
         version === 3 ? '历史成绩以整数显示，保留当时的评分口径和称号。胜率和筹码期望为模型估算。' :
         '每项 1–5 分，至少打过 10 手且该项有 5 次适用机会才显示。胜率为模型估算。'));

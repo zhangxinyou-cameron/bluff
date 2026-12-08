@@ -14,25 +14,54 @@ function seededRandom(seed) {
 
 const handLuck = [0, 0.25, 0.43, 0.62, 0.73, 0.81, 0.87, 0.93, 0.97, 0.99, 1];
 const rareLuck = [0.25, 0.6, 1];
+const coolerPenalty = [0, 0, 0, 0, 0.22, 0.26, 0.30, 0.35, 0.46, 0.50, 0];
+
+function showdownLosers(game, boardIndex, ranks) {
+  const losers = new Set();
+  if (!game.showdownOccurred) return losers;
+  for (const [index, seats] of (game.potEligibility || []).entries()) {
+    const pot = game.pots?.[index];
+    const amount = pot?.boards ? pot.boards[boardIndex]?.amount : pot?.amount;
+    if (!(amount > 0) || seats.length < 2) continue;
+    const bestRank = Math.max(...seats.map(seat => ranks.get(seat) ?? -Infinity));
+    for (const seat of seats) {
+      if (ranks.get(seat) < bestRank) losers.add(seat);
+    }
+  }
+  return losers;
+}
 
 function dealtLuck(game) {
+  const players = game.players.filter(player => player.holeCards.length === 2);
+  const boards = (game.runoutBoards || [game.communityCards]).flatMap((board, index) => {
+    if (board.length < 3) return [];
+    const ranks = new Map(players.map(player => [player.id, AI.score([...player.holeCards, ...board], game.variant)]));
+    const sharedRank = board.length === 5 ? AI.score(board, game.variant) : 0;
+    return [{ ranks, sharedRank, losers: showdownLosers(game, index, ranks) }];
+  });
   const results = new Map();
-  const boards = (game.runoutBoards || [game.communityCards]).filter(board => board.length >= 3);
   if (!boards.length) return results;
-  const categoryOf = cards => Math.floor(AI.score(cards, game.variant) / rankBase);
-  const sharedCategories = boards.map(board => board.length === 5 ? categoryOf(board) : 0);
-  for (const player of game.players) {
-    if (player.holeCards.length !== 2) continue;
+  for (const player of players) {
     let total = 0;
     let rare = 0;
-    for (const [index, board] of boards.entries()) {
-      const category = categoryOf([...player.holeCards, ...board]);
-      total += handLuck[category];
-      if (category >= 8 && category > sharedCategories[index]) {
+    let cooler = 0;
+    for (const { ranks, sharedRank, losers } of boards) {
+      const rank = ranks.get(player.id);
+      const category = Math.floor(rank / rankBase);
+      const sharedCategory = Math.floor(sharedRank / rankBase);
+      const pocketSet = category === 4 && player.holeCards[0].rank === player.holeCards[1].rank;
+      const privateStrongHand = rank > sharedRank &&
+        (pocketSet || category >= 5 && !(category === 8 && sharedCategory === 8));
+      const penalty = losers.has(player.id) && privateStrongHand ? coolerPenalty[category] : 0;
+      total += handLuck[category] - penalty;
+      cooler += penalty;
+      if (!penalty && category >= 8 && category > sharedCategory) {
         rare = Math.max(rare, rareLuck[category - 8]);
       }
     }
-    results.set(player.id, { value: total / boards.length, rare });
+    const sample = { value: total / boards.length, rare };
+    if (cooler) sample.cooler = cooler / boards.length;
+    results.set(player.id, sample);
   }
   return results;
 }

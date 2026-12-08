@@ -78,20 +78,22 @@ test('rating maps 0, neutral and 1 to 1, 3 and 5, and separates historical obser
 
 test('season uses compatible luck samples and retains pooled decision samples', () => {
   const league = { minHands: 1, minMatches: 1, teams: [] };
-  const old = match('1', 20, [['a', null, 0, 0, 30]], { ratingVersion: 5, hands: 30 });
+  const old = match('1', 20, [['a', null, 0, 0, 30]], { ratingVersion: 5, luckVersion: 2, hands: 30 });
   old.players[0].metrics.luck = { samples: 30, total: 27, rarity: 1 };
   old.players[0].metrics.calculation = { samples: 30, total: 27 };
   const modern = ['2', '3'].map(id => {
-    const record = match(id, 20, [['a', null, 0, 0, 8]], { ratingVersion: 5, luckVersion: 2, hands: 8 });
-    record.players[0].metrics.luck = { samples: 8, total: 2 };
+    const record = match(id, 20, [['a', null, 0, 0, 8]], { ratingVersion: 5, luckVersion: 3, hands: 8 });
+    record.players[0].metrics.luck = { samples: 8, total: 3.92 };
     record.players[0].metrics.calculation = { samples: 8, total: 7 };
     return record;
   });
   assert.equal(aggregate(league, [old], true).players[0].values.luck.score, 5);
   assert.equal(aggregate(league, [old, modern[0]], true).players[0].values.luck.score, null);
   const [player] = aggregate(league, [old, ...modern], true).players;
-  assert.deepEqual(player.values.luck, { score: 1, samples: 16, observed: null });
-  assert.equal(player.luckVersion, 2);
+  assert.deepEqual(player.values.luck, { score: 3, samples: 16, observed: null });
+  modern[0].players[0].metrics.luck.cooler = 0.35;
+  assert.equal(aggregate(league, [old, ...modern], true).players[0].values.luck.score, 2);
+  assert.equal(player.luckVersion, 3);
   assert.equal(player.values.calculation.samples, 46);
   assert.equal(player.operationMatches, 3);
 });
@@ -276,7 +278,7 @@ test('folded royal counts as dealt luck, while a shared board royal earns no rar
   assert.equal(row.metrics.luck.samples, 1);
 });
 
-test('identical final categories score equally even when their strength and results differ', () => {
+test('without a showdown, identical categories score equally at either strength', () => {
   const game = {
     variant: 'standard', communityCards: cards('Kh Ah 7s 7d 2c'), winners: [1],
     players: [{ id: 0, holeCards: cards('Kc Kd') }, { id: 1, holeCards: cards('Ac Ad') }]
@@ -290,6 +292,63 @@ test('identical final categories score equally even when their strength and resu
   const straights = dealtLuck(game);
   assert.deepEqual(straights.get(0), { value: 0.99, rare: 0.6 });
   assert.deepEqual(straights.get(0), straights.get(1));
+});
+
+function coolerTable(hands, boards, bets = hands.map(() => 100), folded = []) {
+  const game = E.createGame(bets.map((chips, id) => ({ chips, id })), 20);
+  Object.assign(game, { dealerIndex: 0, phase: 'river', handNumber: 1, pot: bets.reduce((sum, bet) => sum + bet, 0),
+    communityCards: cards(boards[0]), runoutBoards: boards.length > 1 ? boards.map(cards) : null });
+  game.players.forEach((player, id) => Object.assign(player, {
+    holeCards: cards(hands[id]), isActive: true, folded: folded.includes(id), chips: 0, totalBet: bets[id], chipsBeforeHand: bets[id]
+  }));
+  return game;
+}
+
+test('smaller full houses lose meaningful luck in a showdown, including a main-pot loss by a side-pot winner', () => {
+  const board = 'Kh Ah 7s 7d 2c';
+  const game = coolerTable(['Kc Kd', 'Ac Ad', '7c Qd'], [board], [100, 50, 100]);
+  const stats = Object.create(MatchStats.prototype);
+  const room = { game, settings: {}, people: new Map(game.players.map(player => [player.id, { uid: 'player-' + player.id }])) };
+  stats.open(room);
+  stats.startHand(room);
+  E.settle(game, true);
+  assert.deepEqual(game.pots.map(pot => pot.winners), [[1], [0]]);
+  const luck = dealtLuck(game);
+  assert.deepEqual(luck.get(0), { value: 0.93 - 0.35, rare: 0, cooler: 0.35 });
+  assert.deepEqual(luck.get(1), { value: 0.93, rare: 0 });
+  assert.deepEqual(luck.get(2), { value: 0.73, rare: 0 });
+  stats.settleHand(room);
+  stats.settleHand(room);
+  assert.equal(room.statistics.players.get(0).metrics.luck.cooler, 0.35);
+  const folded = coolerTable(['Kc Kd', 'Ac Ad', '7c Qd'], [board], [100, 50, 100], [0]);
+  E.settle(folded, true);
+  assert.deepEqual(dealtLuck(folded).get(0), { value: 0.93, rare: 0 });
+});
+
+test('a smaller straight flush takes a large deduction and loses its rarity bonus', () => {
+  const game = coolerTable(['5h 6h', 'Th Jh'], ['7h 8h 9h Kc 2d']);
+  E.settle(game, true);
+  const luck = dealtLuck(game);
+  assert.deepEqual(luck.get(0), { value: 0.49, rare: 0, cooler: 0.50 });
+  assert.deepEqual(luck.get(1), { value: 0.99, rare: 0.6 });
+});
+
+test('double runouts count a cooler on the lost board only', () => {
+  const game = coolerTable(['Ks Kd', 'Ac Ad'], ['Kh Ah 7s 7d 2c', 'Kc 9s 9d 4d 2s']);
+  E.settle(game, true);
+  assert.deepEqual(game.pots[0].boards.map(board => board.winners), [[1], [0]]);
+  const luck = dealtLuck(game);
+  assert.deepEqual(luck.get(0), { value: (0.93 - 0.35 + 0.93) / 2, rare: 0, cooler: 0.175 });
+  assert.deepEqual(luck.get(1), { value: (0.93 + 0.62) / 2, rare: 0 });
+});
+
+test('pocket sets qualify, and a kicker on board quads earns no cooler deduction', () => {
+  const sets = coolerTable(['Ks Kd', 'As Ad'], ['Kc Ah 7s 4d 2c']);
+  E.settle(sets, true);
+  assert.deepEqual(dealtLuck(sets).get(0), { value: 0.73 - 0.22, rare: 0, cooler: 0.22 });
+  const quads = coolerTable(['Ks 4d', 'As 3d'], ['8s 8h 8c 8d 2c']);
+  E.settle(quads, true);
+  assert.deepEqual(dealtLuck(quads).get(0), { value: 0.97, rare: 0 });
 });
 
 test('final hand scoring follows the active deck rules', () => {

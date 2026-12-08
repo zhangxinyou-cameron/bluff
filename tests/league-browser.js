@@ -423,7 +423,7 @@ async function main() {
     const result = await api(host, '/api/reports?id=' + second.id);
     assert.equal(result.rules.bigBlind, 50);
     assert.equal(result.ratingVersion, 5);
-    assert.equal(result.luckVersion, 2);
+    assert.equal(result.luckVersion, 3);
     const archivedId = '4f178643-48ba-4c79-aad0-48347dc61e6f';
     const saved = services.stats.matches.get(second.id);
     services.stats.save({ ...saved, id: archivedId, leagueCode: null, ratingVersion: undefined, luckVersion: undefined,
@@ -484,6 +484,7 @@ async function main() {
     assert.equal(await host.locator('.club-dimensions').count(), 3);
     await host.getByText('六维评分口径', { exact: true }).click();
     await host.getByText('按手牌与最后实际发出的公共牌组成的牌型计分', { exact: false }).waitFor();
+    await host.getByText('同一底池摊牌输给更大的牌会扣分', { exact: false }).waitFor();
     await host.getByRole('link', { name: '返回所属联赛' }).click();
     await leagueTab(host, '赛报').click();
     await host.locator('.club-report-row').filter({ hasText: '两队标准牌买入' }).getByRole('link', { name: '查看赛报' }).click();

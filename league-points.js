@@ -47,11 +47,12 @@ function aggregate(league, matches, netPoints = false) {
       if (player.hands > 0) rating.matches++;
       const luckVersion = match.luckVersion ?? 1;
       if (!rating.luckByVersion.has(luckVersion)) {
-        rating.luckByVersion.set(luckVersion, { hands: 0, total: 0, samples: 0, rarity: 0 });
+        rating.luckByVersion.set(luckVersion, { hands: 0, total: 0, samples: 0, rarity: 0, cooler: 0 });
       }
       const luck = rating.luckByVersion.get(luckVersion);
       luck.hands += player.hands;
       luck.rarity += player.metrics.luck.rarity || 0;
+      luck.cooler += player.metrics.luck.cooler || 0;
       for (const key of Object.keys(rating.metrics)) {
         const metric = key === 'luck' ? luck : rating.metrics[key];
         metric.total += player.metrics[key].total;

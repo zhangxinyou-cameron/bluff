@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const dimensions = ['luck', 'strategy', 'calculation', 'courage', 'attack', 'stability'];
 const RATING_VERSION = 5;
-const LUCK_VERSION = 2;
+const LUCK_VERSION = 3;
 const tierThresholds = {
   luck: [0.37, 0.46, 0.55, 0.67],
   strategy: [0.33, 0.45, 0.56, 0.73],
@@ -31,8 +31,10 @@ function scores(metrics, hands, version = RATING_VERSION, historicalPrecision = 
     const { total, samples, hands: eligibleHands = hands } = metrics[key];
     if (eligibleHands < 10 || samples < 5) return [key, { score: null, samples }];
     const continuous = version >= 3 || key === 'luck' || (key === 'courage' && version >= 2);
-    const rarity = key === 'luck' ? Math.min(0.25, 0.17 * (metrics[key].rarity || 0) * Math.sqrt(20 / Math.max(20, samples))) : 0;
-    const average = version >= 3 ? smoothed(metrics[key]) + rarity : mean(metrics[key]);
+    const sampleWeight = Math.sqrt(20 / Math.max(20, samples));
+    const rarity = key === 'luck' ? Math.min(0.25, 0.17 * (metrics[key].rarity || 0) * sampleWeight) : 0;
+    const cooler = key === 'luck' ? Math.min(0.18, 0.15 * (metrics[key].cooler || 0) * sampleWeight) : 0;
+    const average = version >= 3 ? smoothed(metrics[key]) + rarity - cooler : mean(metrics[key]);
     const score = version >= 4
       ? Math.min(samples < 12 ? 4 : 5, 1 + tierThresholds[key].filter(threshold => average >= threshold).length)
       : historicalPrecision ? Math.round(10 + 40 * clamp(average)) / 10 : Math.round(1 + 4 * clamp(average));
@@ -229,6 +231,7 @@ class MatchStats {
       if (cards) {
         add(row.metrics, 'luck', cards.value);
         if (cards.rare) row.metrics.luck.rarity = (row.metrics.luck.rarity || 0) + cards.rare;
+        if (cards.cooler) row.metrics.luck.cooler = (row.metrics.luck.cooler || 0) + cards.cooler;
       }
       const starting = player.chipsBeforeHand;
       stats.lastLoss.set(seat, starting - player.chips >= Math.max(3 * g.bigBlind, starting * 0.15));
