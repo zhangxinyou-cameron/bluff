@@ -76,6 +76,26 @@ test('rating maps 0, neutral and 1 to 1, 3 and 5, and separates historical obser
   assert.equal(player.points, 0);
 });
 
+test('season uses compatible luck samples and retains pooled decision samples', () => {
+  const league = { minHands: 1, minMatches: 1, teams: [] };
+  const old = match('1', 20, [['a', null, 0, 0, 30]], { ratingVersion: 5, hands: 30 });
+  old.players[0].metrics.luck = { samples: 30, total: 27, rarity: 1 };
+  old.players[0].metrics.calculation = { samples: 30, total: 27 };
+  const modern = ['2', '3'].map(id => {
+    const record = match(id, 20, [['a', null, 0, 0, 8]], { ratingVersion: 5, luckVersion: 2, hands: 8 });
+    record.players[0].metrics.luck = { samples: 8, total: 2 };
+    record.players[0].metrics.calculation = { samples: 8, total: 7 };
+    return record;
+  });
+  assert.equal(aggregate(league, [old], true).players[0].values.luck.score, 5);
+  assert.equal(aggregate(league, [old, modern[0]], true).players[0].values.luck.score, null);
+  const [player] = aggregate(league, [old, ...modern], true).players;
+  assert.deepEqual(player.values.luck, { score: 1, samples: 16, observed: null });
+  assert.equal(player.luckVersion, 2);
+  assert.equal(player.values.calculation.samples, 46);
+  assert.equal(player.operationMatches, 3);
+});
+
 test('each dimension can reach tier five with sustained performance, capped with fewer than twelve samples', () => {
   const metrics = empty();
   for (const metric of Object.values(metrics)) Object.assign(metric, { total: 24, samples: 24 });
@@ -244,12 +264,44 @@ test('folded royal counts as dealt luck, while a shared board royal earns no rar
   game.communityCards = cards('Ts Js Qs Ks As');
   assert.ok([...dealtLuck(game).values()].every(result => result.rare === 0));
   game.communityCards = [];
-  const preflop = dealtLuck(game);
-  assert.ok(preflop.get(1).value > preflop.get(0).value);
-  assert.ok(Math.abs([...preflop.values()].reduce((sum, result) => sum + result.value, 0) / 3 - 0.5) < 1e-9);
+  assert.equal(dealtLuck(game).size, 0);
   game.runoutBoards = [cards('Ts Js Qs 2h 3d'), cards('5h 5s 7c Jd 8c')];
   game.players[0].holeCards = cards('As Ks');
-  assert.equal(dealtLuck(game).get(0).rare, 1);
+  assert.deepEqual(dealtLuck(game).get(0), { value: (1 + 0.43) / 2, rare: 1 });
+  game.runoutBoards = null;
+  game.handNumber++;
+  stats.startHand(room);
+  stats.settleHand(room);
+  assert.equal(row.hands, 2);
+  assert.equal(row.metrics.luck.samples, 1);
+});
+
+test('identical final categories score equally even when their strength and results differ', () => {
+  const game = {
+    variant: 'standard', communityCards: cards('Kh Ah 7s 7d 2c'), winners: [1],
+    players: [{ id: 0, holeCards: cards('Kc Kd') }, { id: 1, holeCards: cards('Ac Ad') }]
+  };
+  const houses = dealtLuck(game);
+  assert.deepEqual(houses.get(0), { value: 0.93, rare: 0 });
+  assert.deepEqual(houses.get(0), houses.get(1));
+  game.communityCards = cards('7h 8h 9h Kc 2d');
+  game.players[0].holeCards = cards('5h 6h');
+  game.players[1].holeCards = cards('Th Jh');
+  const straights = dealtLuck(game);
+  assert.deepEqual(straights.get(0), { value: 0.99, rare: 0.6 });
+  assert.deepEqual(straights.get(0), straights.get(1));
+});
+
+test('final hand scoring follows the active deck rules', () => {
+  const game = {
+    variant: 'standard', communityCards: cards('6h 8h Kh 7c 7s'),
+    players: [{ id: 0, holeCards: cards('Th Jh') }, { id: 1, holeCards: cards('Kd Kc') }]
+  };
+  const standard = dealtLuck(game);
+  assert.ok(standard.get(0).value < standard.get(1).value);
+  game.variant = 'short';
+  const short = dealtLuck(game);
+  assert.ok(short.get(0).value > short.get(1).value);
 });
 
 test('decision model separates calculated restraint, low-equity courage and strong-hand value', () => {

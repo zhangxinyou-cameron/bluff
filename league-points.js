@@ -41,15 +41,22 @@ function aggregate(league, matches, netPoints = false) {
       for (const field of ['hands', 'profit', 'bb']) row[field] += player[field];
       row.points += netPoints ? player.bb : player.points;
       const version = match.ratingVersion ?? 1;
-      if (!row.ratings.has(version)) row.ratings.set(version, { hands: 0, matches: 0, metrics: empty() });
+      if (!row.ratings.has(version)) row.ratings.set(version, { hands: 0, matches: 0, metrics: empty(), luckByVersion: new Map() });
       const rating = row.ratings.get(version);
       rating.hands += player.hands;
       if (player.hands > 0) rating.matches++;
-      for (const key of Object.keys(rating.metrics)) {
-        rating.metrics[key].total += player.metrics[key].total;
-        rating.metrics[key].samples += player.metrics[key].samples;
+      const luckVersion = match.luckVersion ?? 1;
+      if (!rating.luckByVersion.has(luckVersion)) {
+        rating.luckByVersion.set(luckVersion, { hands: 0, total: 0, samples: 0, rarity: 0 });
       }
-      rating.metrics.luck.rarity = (rating.metrics.luck.rarity || 0) + (player.metrics.luck.rarity || 0);
+      const luck = rating.luckByVersion.get(luckVersion);
+      luck.hands += player.hands;
+      luck.rarity += player.metrics.luck.rarity || 0;
+      for (const key of Object.keys(rating.metrics)) {
+        const metric = key === 'luck' ? luck : rating.metrics[key];
+        metric.total += player.metrics[key].total;
+        metric.samples += player.metrics[key].samples;
+      }
       const team = teamRows.get(player.teamId);
       if (!team) continue;
       if (!teams.has(team.id)) teams.set(team.id, { id: team.id, bb: 0, profit: 0 });
@@ -92,10 +99,12 @@ function aggregate(league, matches, netPoints = false) {
     const { ratings, ...rest } = row;
     const ratingVersion = Math.max(...ratings.keys());
     const rating = ratings.get(ratingVersion);
-    const values = scores(rating.metrics, rating.hands, ratingVersion);
-    const titleValues = ratingVersion < 4 ? scores(rating.metrics, rating.hands, ratingVersion, true) : values;
-    const estimates = ratingVersion >= FIRST_OPERATION_VERSION ? operationEstimates(rating.metrics, values) : undefined;
-    return { ...rest, average: row.points / row.matches, bb100: 100 * row.bb / row.hands, values, ratingVersion, title: title(titleValues, ratingVersion, estimates),
+    const luckVersion = Math.max(...rating.luckByVersion.keys());
+    const metrics = { ...rating.metrics, luck: rating.luckByVersion.get(luckVersion) };
+    const values = scores(metrics, rating.hands, ratingVersion);
+    const titleValues = ratingVersion < 4 ? scores(metrics, rating.hands, ratingVersion, true) : values;
+    const estimates = ratingVersion >= FIRST_OPERATION_VERSION ? operationEstimates(metrics, values) : undefined;
+    return { ...rest, average: row.points / row.matches, bb100: 100 * row.bb / row.hands, values, ratingVersion, luckVersion, title: title(titleValues, ratingVersion, estimates),
       operationMatches: ratingVersion >= FIRST_OPERATION_VERSION ? rating.matches : 0,
       operationRating: estimates ? operationRating(values, estimates, ratingVersion) : null };
   });

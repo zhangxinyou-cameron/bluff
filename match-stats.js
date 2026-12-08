@@ -8,6 +8,7 @@ const path = require('node:path');
 
 const dimensions = ['luck', 'strategy', 'calculation', 'courage', 'attack', 'stability'];
 const RATING_VERSION = 5;
+const LUCK_VERSION = 2;
 const tierThresholds = {
   luck: [0.37, 0.46, 0.55, 0.67],
   strategy: [0.33, 0.45, 0.56, 0.73],
@@ -27,8 +28,8 @@ function add(metrics, key, value) {
 
 function scores(metrics, hands, version = RATING_VERSION, historicalPrecision = false) {
   return Object.fromEntries(dimensions.map(key => {
-    const { total, samples } = metrics[key];
-    if (hands < 10 || samples < 5) return [key, { score: null, samples }];
+    const { total, samples, hands: eligibleHands = hands } = metrics[key];
+    if (eligibleHands < 10 || samples < 5) return [key, { score: null, samples }];
     const continuous = version >= 3 || key === 'luck' || (key === 'courage' && version >= 2);
     const rarity = key === 'luck' ? Math.min(0.25, 0.17 * (metrics[key].rarity || 0) * Math.sqrt(20 / Math.max(20, samples))) : 0;
     const average = version >= 3 ? smoothed(metrics[key]) + rarity : mean(metrics[key]);
@@ -266,9 +267,9 @@ class MatchStats {
     }
     this.save({ ...prior, id: stats.id, status: 'completed', endedAt: Date.now(), startedAt: stats.startedAt,
       rules: stats.rules, hands: stats.hands, players, participantUids: players.map(player => player.uid),
-      scoringVersion: prior?.scoringVersion ?? 1, ratingVersion: RATING_VERSION });
+      scoringVersion: prior?.scoringVersion ?? 1, ratingVersion: RATING_VERSION, luckVersion: LUCK_VERSION });
     room.reportId = stats.id;
   }
 }
 
-module.exports = { MatchStats, RATING_VERSION, dimensions, empty, scores, title, operationEstimates };
+module.exports = { MatchStats, RATING_VERSION, LUCK_VERSION, dimensions, empty, scores, title, operationEstimates };

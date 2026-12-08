@@ -423,9 +423,10 @@ async function main() {
     const result = await api(host, '/api/reports?id=' + second.id);
     assert.equal(result.rules.bigBlind, 50);
     assert.equal(result.ratingVersion, 5);
+    assert.equal(result.luckVersion, 2);
     const archivedId = '4f178643-48ba-4c79-aad0-48347dc61e6f';
     const saved = services.stats.matches.get(second.id);
-    services.stats.save({ ...saved, id: archivedId, leagueCode: null, ratingVersion: undefined,
+    services.stats.save({ ...saved, id: archivedId, leagueCode: null, ratingVersion: undefined, luckVersion: undefined,
       players: saved.players.map(player => ({ ...player, hands: 10, title: '稳健派', imageStats: undefined,
         metrics: { ...player.metrics, stability: { total: 4, samples: 5 } } })) });
     const historical = await api(host, '/api/reports?id=' + archivedId);
@@ -472,12 +473,17 @@ async function main() {
     }
     assert.equal(result.players.find(player => player.uid === uids[0]).debt, 500);
     assert.equal(result.players.reduce((sum, player) => sum + player.profit, 0), 0);
-    assert.ok(result.players.every(player => player.values.luck.samples === player.hands && player.values.luck.score === null));
+    for (const player of result.players) {
+      assert.equal(player.values.luck.samples, player.uid === uids[3] ? 0 : 1);
+      assert.equal(player.values.luck.score, null);
+    }
     assert.equal(result.players.find(player=>player.uid===uids[3]).hands,1);
     assert.equal(result.players.find(player=>player.uid===uids[3]).teamId,null);
     await host.getByRole('link', { name: '查看六维赛报' }).click();
     await host.getByRole('heading', { name: '两队标准牌买入', exact: true }).waitFor();
     assert.equal(await host.locator('.club-dimensions').count(), 3);
+    await host.getByText('六维评分口径', { exact: true }).click();
+    await host.getByText('按手牌与最后实际发出的公共牌组成的牌型计分', { exact: false }).waitFor();
     await host.getByRole('link', { name: '返回所属联赛' }).click();
     await leagueTab(host, '赛报').click();
     await host.locator('.club-report-row').filter({ hasText: '两队标准牌买入' }).getByRole('link', { name: '查看赛报' }).click();

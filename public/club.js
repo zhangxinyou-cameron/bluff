@@ -465,10 +465,13 @@
         team.mvp.map(player => muted(`${player.name} · ${player.matches} 场 / ${player.hands} 手 · ${number(player.bb)} BB · ${number(player.bb100)} BB/100`))]))));
   }
 
-  function ratingHelp(version = 4) {
+  function ratingHelp(version = 4, luckVersion = 2) {
     const notes = version === 1 ? legacyDimensionNotes : version === 2 ? previousDimensionNotes : dimensionNotes;
+    const luckNote = luckVersion >= 2
+      ? '按手牌与最后实际发出的公共牌组成的牌型计分。弃牌仍计入，至少发出翻牌才有样本。两组公共牌取平均，个人稀有牌型另有加分'
+      : notes.luck;
     return el('details', { className: 'club-details' }, el('summary', {}, '六维评分口径'),
-      list(Object.entries(dimensionNames).map(([key, name]) => name + ' · ' + notes[key])),
+      list(Object.entries(dimensionNames).map(([key, name]) => name + ' · ' + (key === 'luck' ? luckNote : notes[key]))),
       muted(version >= 4 ? '每项按 1–5 档显示。累计至少打过 10 手，且该项有 5 手样本才出分。5 档至少需要 12 手该项样本。称号看各项在同一档内的表现、相对特点和样本数。只有牌运样本时显示牌运称号。胜率和筹码期望为模型估算。' :
         version === 3 ? '历史成绩以整数显示，保留当时的评分口径和称号。胜率和筹码期望为模型估算。' :
         '每项 1–5 分，至少打过 10 手且该项有 5 次适用机会才显示。胜率为模型估算。'));
@@ -598,8 +601,9 @@
     const hasManagement = owner || canCancel;
     const ratingDetails = () => {
       if (!league.players.length) return null;
+      const mine = league.players.find(player => player.uid === me);
       const details = el('details', { className: 'club-details club-panel' }, el('summary', {}, '联赛六维与称号'),
-        ratingHelp(), muted('联赛优先使用新版计分场，历史赛报保留原有口径。'));
+        ratingHelp(mine?.ratingVersion, mine?.luckVersion), muted('联赛分别累计不同口径的运气样本，历史赛报保留当时的评分口径。'));
       details.addEventListener('toggle', () => {
         if (details.open && !details.querySelector('.club-grid')) details.append(grid(league.players.map(dimensionsCard)));
       });
@@ -669,7 +673,7 @@
       back ? buttonLink('返回所属联赛', back, true) : null),
       panel('赛果', net), report.ratingVersion >= 4 ? operationBoard([...report.players].sort((a, b) =>
         (a.operationPlace ?? Infinity) - (b.operationPlace ?? Infinity))) : null,
-      ratingHelp(report.ratingVersion), report.players.some(player => player.image) ?
+      ratingHelp(report.ratingVersion, report.luckVersion ?? 1), report.players.some(player => player.image) ?
         el('details', { className: 'club-details' }, el('summary', {}, '玩家形象怎么算？'),
           muted('至少有 10 手手动翻前操作才定型。入池率按翻前自愿投入计算，牌桌人数越少，判定「紧」的入池率上限越高。盲注、底注、免费过牌和超时操作不算主动入池。'),
           muted('翻后进攻率看下注和加注占付费行动的比例，翻后跟注率看面对下注时的跟注比例。岩石很少入池或入池偏紧且少主动进攻。紧凶入池有选择但常进攻，松凶入池宽也常进攻。松弱经常入池但较少进攻，其中翻后多次面对下注且经常跟注者记为跟注站。')) : null,

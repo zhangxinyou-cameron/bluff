@@ -12,66 +12,28 @@ function seededRandom(seed) {
   };
 }
 
-function relativeStrength(share, fairShare) {
-  return 0.45 * Math.tanh((share - fairShare) / fairShare);
-}
-
-function shares(players, board, variant, totals) {
-  const ranks = players.map(player => AI.score([...player.holeCards, ...board], variant));
-  const best = Math.max(...ranks);
-  const tied = ranks.filter(rank => rank === best).length;
-  ranks.forEach((rank, index) => { if (rank === best) totals[index] += 1 / tied; });
-  return ranks;
-}
+const handLuck = [0, 0.25, 0.43, 0.62, 0.73, 0.81, 0.87, 0.93, 0.97, 0.99, 1];
+const rareLuck = [0.25, 0.6, 1];
 
 function dealtLuck(game) {
-  const players = game.players.filter(player => player.holeCards.length === 2);
   const results = new Map();
-  if (players.length < 2) return results;
-  const used = new Set(players.flatMap(player => player.holeCards.map(card => card.id)));
-  const available = E.createDeck(game.variant).filter(card => !used.has(card.id));
-  const random = seededRandom(game.handNumber * 101 + 41);
-  const trials = 128;
-  const preflop = players.map(() => 0);
-  for (let i = 0; i < trials; i++) {
-    const pool = available.slice();
-    const board = Array.from({ length: 5 }, () => {
-      const index = Math.floor(random() * pool.length), card = pool[index];
-      pool[index] = pool.at(-1);
-      pool.pop();
-      return card;
-    });
-    shares(players, board, game.variant, preflop);
-  }
-
-  // Rate only the public boards actually dealt, including for players who folded.
   const boards = (game.runoutBoards || [game.communityCards]).filter(board => board.length >= 3);
-  const final = players.map(() => 0), rare = players.map(() => 0);
-  const fair = 1 / players.length;
-  const categories = game.variant === 'short'
-    ? [0, 0.05, 0.20, 0.41, 0.55, 0.63, 0.78, 0.91, 0.98, 1, 1]
-    : [0, 0.08, 0.29, 0.53, 0.70, 0.80, 0.87, 0.94, 0.99, 1, 1];
-  const ordinary = game.variant === 'short' ? { 3: 0.21, 4: 0.30, 5: 0.39 } : { 3: 0.21, 4: 0.29, 5: 0.38 };
-  for (const board of boards) {
-    const winners = players.map(() => 0);
-    const ranks = shares(players, board, game.variant, winners);
-    const boardRank = board.length === 5 ? AI.score(board, game.variant) : 0;
-    ranks.forEach((rank, index) => {
-      const category = Math.floor(rank / rankBase);
-      const boardCategory = Math.floor(boardRank / rankBase);
-      const added = category === boardCategory ? 0.35 : 1;
-      const quality = clamp(0.5 + (categories[category] - ordinary[board.length]) * added);
-      final[index] += category === 10 && rank > boardRank ? 1 : 0.70 * quality + 0.30 * (0.5 + relativeStrength(winners[index], fair));
-      if (rank > boardRank && category >= 8) rare[index] = Math.max(rare[index], [0.25, 0.6, 1][category - 8]);
-    });
+  if (!boards.length) return results;
+  const categoryOf = cards => Math.floor(AI.score(cards, game.variant) / rankBase);
+  const sharedCategories = boards.map(board => board.length === 5 ? categoryOf(board) : 0);
+  for (const player of game.players) {
+    if (player.holeCards.length !== 2) continue;
+    let total = 0;
+    let rare = 0;
+    for (const [index, board] of boards.entries()) {
+      const category = categoryOf([...player.holeCards, ...board]);
+      total += handLuck[category];
+      if (category >= 8 && category > sharedCategories[index]) {
+        rare = Math.max(rare, rareLuck[category - 8]);
+      }
+    }
+    results.set(player.id, { value: total / boards.length, rare });
   }
-  const openings = preflop.map(won => relativeStrength(won / trials, fair));
-  const meanOpening = openings.reduce((sum, value) => sum + value, 0) / openings.length;
-  players.forEach((player, index) => {
-    const opening = clamp(0.5 + openings[index] - meanOpening);
-    const value = boards.length ? 0.50 * opening + 0.50 * final[index] / boards.length : opening;
-    results.set(player.id, { value, rare: rare[index] });
-  });
   return results;
 }
 
