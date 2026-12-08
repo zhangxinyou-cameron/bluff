@@ -79,7 +79,7 @@ module.exports=function install(RoomManager){
         }
         const gift=safePacks.gifts.find(p=>p.id===data.giftId),target=room.people.get(data.target)||g?.players.find(p=>p.id===data.target);
         if(!gift||!target||data.target===person.id||target.kicked||target.disconnected)return fail('请选择有效的互动对象');
-        person.socialAt=Date.now();this.event(room,'gift',`${person.name} 向 ${target.name} ${gift.label}`,{giftId:gift.id,from:person.id,to:data.target,name:person.name});return{ok:true};
+        person.socialAt=Date.now();this.event(room,'gift',`${person.name} 向 ${target.name} ${gift.action||gift.label}`,{giftId:gift.id,from:person.id,to:data.target,name:person.name});return{ok:true};
       }
       if(data.type==='peekRequest'){
         if(!g||data.handNumber!==g.handNumber||!E.canRequestPeek(me)||g.phase==='tournament_over')return fail('只有本手已弃牌或无筹码观战的玩家可以申请看牌');

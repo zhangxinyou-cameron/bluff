@@ -107,13 +107,13 @@ body { background:radial-gradient(ellipse at 18% 5%,#20382b,var(--bg) 64%) no-re
 }
 
 .site-header,.club-header,.identity-card,.league-entry,.club-season-head,.club-modal,
-:is(.fold-dialog,.bank-dialog,.avatar-dialog,.peek-settings-dialog,.peek-consent-dialog,.sound-popover) {
+:is(.fold-dialog,.bank-dialog,.avatar-dialog,.peek-settings-dialog,.peek-consent-dialog,.own-seat-dialog,.sound-popover) {
   background-color:var(--river-glass);
   border-color:#526657;
 }
 @supports ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))) {
   .club-header,.site-header,.identity-card,.league-entry,.club-season-head,.club-modal,
-  :is(.fold-dialog,.bank-dialog,.avatar-dialog,.peek-settings-dialog,.peek-consent-dialog,.sound-popover) {
+  :is(.fold-dialog,.bank-dialog,.avatar-dialog,.peek-settings-dialog,.peek-consent-dialog,.own-seat-dialog,.sound-popover) {
     background-color:var(--river-glass-tint);
     -webkit-backdrop-filter:blur(8px);
     backdrop-filter:blur(8px);

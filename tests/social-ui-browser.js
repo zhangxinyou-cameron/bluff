@@ -8,7 +8,7 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
     const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base+(code?'#room='+code:''));await page.getByLabel('访问密码').fill(password);await page.getByRole('button',{name:'验证并进入'}).click();
     if(code){await page.waitForFunction(()=>mySeatId>0);await page.locator('#readyBtn').click();await page.waitForFunction(()=>!RiverSession.getDiagnostics().pending);}else{await page.locator('#createBtn').click();await page.locator('#waitTip').filter({hasText:'房间已创建'}).waitFor();await page.locator('#minPlayersSel').selectOption('1');await page.waitForFunction(()=>!RiverSession.getDiagnostics().pending);}return page;
   }
-  async function fitDialog(page){const bounds=await page.evaluate(()=>{const d=document.getElementById('socialDialog'),r=d.getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:innerWidth,height:innerHeight,overflow:d.scrollWidth>d.clientWidth};});assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.right<=bounds.width+1&&bounds.bottom<=bounds.height+1&&!bounds.overflow,JSON.stringify(bounds));}
+  async function fitDialog(page,id='socialDialog'){const bounds=await page.evaluate(id=>{const d=document.getElementById(id),r=d.getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:innerWidth,height:innerHeight,overflow:d.scrollWidth>d.clientWidth};},id);assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.right<=bounds.width+1&&bounds.bottom<=bounds.height+1&&!bounds.overflow,JSON.stringify(bounds));}
   try{
     const host=await open(null,0),code=await host.locator('#displayRoomCode').textContent(),guest=await open(code,1),other=await open(code,2),pages=[host,guest,other];
     await guest.locator('#phraseOpenBtn').click();await guest.locator('[data-social-tab="gifts"]').click();
@@ -21,6 +21,42 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
     for(let i=0;i<3;i++)await guest.evaluate(()=>RiverSession.sync());await guest.waitForTimeout(350);assert.equal(await guest.locator('#turnNotice').isVisible(),false);
     await guest.locator('#socialTarget').selectOption('0');await guest.locator('[data-gift="coffee"]').click();await guest.waitForFunction(()=>!RiverSession.getDiagnostics().pending);await guest.locator('#tableFeedback').filter({hasText:'送咖啡'}).waitFor();assert.equal(await guest.locator('#socialDialog').isVisible(),false);
     await host.locator('.gift-flight.gift-coffee svg').waitFor();assert.equal(await guest.locator('#turnNotice').isVisible(),false);checks.push('sync and social actions do not repeat the notice; illustrated gift and inline delivery feedback work');
+    const mySeat=guest.getByRole('button',{name:'查看我的座位',exact:true});
+    const ownDialog=guest.getByRole('dialog',{name:'我的座位'});
+    await mySeat.click();
+    await ownDialog.waitFor();
+    assert.equal(await guest.locator('#socialDialog').isVisible(),false);
+    assert.equal(await ownDialog.locator('#ownSeatName').textContent(),'小红');
+    assert.equal(await ownDialog.locator('#ownSeatDebt').textContent(),'0');
+    assert.equal(await ownDialog.locator('#ownSeatThreshold').textContent(),'手动确认');
+    assert.equal(await ownDialog.locator('#ownSeatBankBtn').isVisible(),false);
+    assert.equal(await ownDialog.locator('[data-gift], #socialTarget').count(),0);
+    await ownDialog.getByRole('button',{name:'设置门槛'}).click();
+    await guest.locator('#peekAutoEnabled').check();
+    await guest.locator('#peekThresholdAmount').fill('125');
+    await guest.locator('#savePeekThreshold').click();
+    await guest.locator('#peekSettingsDialog').waitFor({state:'hidden'});
+    await mySeat.press('Space');
+    await ownDialog.locator('#ownSeatThreshold').filter({hasText:'小费 ≥ 125 筹码自动同意'}).waitFor();
+    await fitDialog(guest,'ownSeatDialog');
+    await guest.screenshot({path:path.join(directory,'own-seat-mobile.png')});
+    await ownDialog.getByRole('button',{name:'关闭我的座位'}).click();
+    checks.push('tapping or pressing Space on the mobile own seat opens its account and can update its peek threshold');
+    await host.getByRole('button',{name:'查看我的座位',exact:true}).click();
+    await host.getByRole('dialog',{name:'我的座位'}).locator('#ownSeatName').filter({hasText:'河岸'}).waitFor();
+    await host.getByRole('button',{name:'关闭我的座位'}).click();
+    await other.locator('.player-card[data-seat="1"]').click();
+    assert.equal(await other.locator('#socialTarget').inputValue(),'1');
+    assert.equal(await other.locator('#socialTarget option[value="2"]').count(),0);
+    const kindness=other.getByRole('button',{name:/善意/});
+    await kindness.locator('svg').waitFor();
+    await kindness.click();
+    await other.locator('#socialDialog').waitFor({state:'hidden'});
+    await guest.locator('.gift-flight.gift-kindness svg').waitFor();
+    await other.locator('#tableFeedback').filter({hasText:'已向 小红 送出善意'}).waitFor();
+    const delivered=roomManager.games.get(code).history.find(event=>event.giftId==='kindness');
+    assert.deepEqual([delivered.from,delivered.to],[2,1]);
+    checks.push('heart sends only to the selected seat and gives immediate delivery feedback');
     await guest.locator('#tableSocialBtn').click();
     for(const [width,height]of[[390,844],[320,568],[844,390],[1280,800]]){
       await guest.setViewportSize({width,height});await fitDialog(guest);

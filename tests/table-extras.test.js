@@ -81,6 +81,13 @@ test('social phrases and gifts are validated, rate limited and never change bala
   assert.ok(f.command(f.sockets[1],'phrase',{phraseId:'hurry'}).ok);assert.match(f.r.history.at(-1).text,/花儿都谢了/);
   assert.equal(f.command(f.sockets[1],'gift',{target:0,giftId:'tomato'}).ok,false);f.r.people.get(1).socialAt=0;
   assert.ok(f.command(f.sockets[1],'gift',{target:0,giftId:'tomato'}).ok);assert.equal(f.r.history.at(-1).to,0);assert.deepEqual(f.r.game.players.map(p=>p.chips),before);
+  f.r.people.get(1).socialAt=0;
+  assert.equal(f.command(f.sockets[1],'gift',{target:1,giftId:'kindness'}).ok,false);
+  assert.ok(f.command(f.sockets[1],'gift',{target:0,giftId:'kindness'}).ok);
+  const gift=f.r.history.at(-1);
+  assert.deepEqual([gift.giftId,gift.from,gift.to],['kindness',1,0]);
+  assert.match(gift.text,/送出善意/);
+  assert.deepEqual(f.r.game.players.map(p=>p.chips),before);
 });
 test('peek requires a folded requester and owner consent; only that viewer receives cards; tips settle once after the hand',t=>{
   const f=table(t);f.r.settings.allowBuyIn=true;f.start();const g=f.r.game;

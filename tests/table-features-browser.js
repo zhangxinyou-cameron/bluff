@@ -79,7 +79,16 @@ const {chromium}=require('playwright');const{server,wss,access,roomManager}=requ
     assert.deepEqual([room.game.players[3].chips,room.game.players[3].bankDebt],balance);checks.push('explicit leave then manual rejoin restores original position and account');
     await host.locator('#managePlayersBtn').click();await host.locator('#socialTarget').selectOption('3');await host.locator('#kickPlayerBtn').click();await idle(host);await host.getByRole('button',{name:'关闭互动'}).click();
     await pages[3].locator('#connectionText').filter({hasText:'移出'}).waitFor();assert.equal(room.game.players[3].disconnected,true);await pages[3].locator('#confirmJoinBtn').click();await pages[3].waitForFunction(()=>mySeatId===3&&wsConnected);assert.deepEqual([room.game.players[3].chips,room.game.players[3].bankDebt],balance);checks.push('host kick disconnects immediately; explicit rejoin restores the original seat and account');
-    await host.locator('#tableDeckMode').selectOption('short');await idle(host);await next();assert.equal(room.game.variant,'short');await finish('once');assert.equal(room.game.runoutBoards,null);checks.push('one player declining runs a single board');
+    await host.locator('#tableDeckMode').selectOption('short');await idle(host);await next();assert.equal(room.game.variant,'short');
+    const returnedPage=pages[3];
+    await returnedPage.getByRole('button',{name:'查看我的座位',exact:true}).click();
+    assert.equal(await returnedPage.locator('#ownSeatDebt').textContent(),await returnedPage.evaluate(debt=>chipAmount(debt),balance[1]));
+    await returnedPage.getByRole('button',{name:'打开筹码银行'}).click();
+    await returnedPage.locator('#bankDialog').waitFor();
+    assert.equal(await returnedPage.locator('#bankDebt').textContent(),String(balance[1]));
+    await returnedPage.getByRole('button',{name:'关闭银行'}).click();
+    checks.push('the own-seat card shows the real loan balance and links to the existing bank');
+    await finish('once');assert.equal(room.game.runoutBoards,null);checks.push('one player declining runs a single board');
     await buyIn();await next();await finish('timeout');assert.equal(room.game.runoutBoards,null);checks.push('negotiation timeout resolves safely without stalling');
     if(room.game.players[0].chips===0)await host.getByRole('button',{name:'关闭银行'}).click();
     await host.locator('#finishSessionBtn').click();await host.locator('.final-ranking').waitFor();assert.equal(await host.locator('.ranking-row').count(),4);roomManager.check(room);checks.push('final debt-adjusted ranking retains departed accounts');

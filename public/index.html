@@ -69,6 +69,25 @@
   <div class="bank-actions"><button id="bankBorrowBtn" class="home-btn btn-create" onclick="submitBank('borrow')">贷款买入</button><button id="bankRepayBtn" class="home-btn btn-join" onclick="submitBank('repay')">归还贷款</button></div>
   <p id="bankLimits" class="bank-note"></p><p id="bankStatus" class="bank-note" role="status" aria-live="polite"></p><div class="panel-kicker">本场最近记录</div><div id="bankHistory" class="bank-history"></div>
 </dialog>
+<dialog id="ownSeatDialog" class="own-seat-dialog" aria-labelledby="ownSeatTitle">
+  <header class="avatar-header">
+    <div class="own-seat-heading">
+      <span id="ownSeatAvatar" aria-hidden="true"></span>
+      <div><h2 id="ownSeatTitle">我的座位</h2><div class="own-seat-identity"><span id="ownSeatName"></span><span id="ownSeatPosition" class="player-position" hidden></span></div></div>
+    </div>
+    <form method="dialog"><button class="social-close" aria-label="关闭我的座位" autofocus>×</button></form>
+  </header>
+  <div class="bank-balances">
+    <div>现有筹码<strong id="ownSeatChips"></strong></div>
+    <div>未还贷款<strong id="ownSeatDebt"></strong></div>
+    <div>净筹码<strong id="ownSeatNet"></strong></div>
+  </div>
+  <div class="own-seat-settings">
+    <div><strong>看牌门槛</strong><span id="ownSeatThreshold"></span></div>
+    <button type="button" id="ownSeatPeekBtn" class="sound-button">设置门槛</button>
+  </div>
+  <button type="button" id="ownSeatBankBtn" class="sound-button" hidden>打开筹码银行</button>
+</dialog>
 <dialog id="socialDialog" class="social-dialog" aria-labelledby="socialTitle">
   <header class="social-header"><div class="social-heading"><span class="social-emblem" aria-hidden="true">♠</span><div><span class="social-eyebrow">THE RIVER · FRIENDS AT THE TABLE</span><h2 id="socialTitle">牌桌互动<span>好牌，也要好气氛。</span></h2></div></div><button class="social-close" onclick="document.getElementById('socialDialog').close()" aria-label="关闭互动">×</button></header>
   <div class="social-recipient"><span id="socialAvatar" class="social-avatar" aria-hidden="true">♠</span><div class="social-recipient-field"><label for="socialTarget">互动对象 <span id="socialPresence"></span></label><select id="socialTarget" onchange="RiverTable.targetChanged()"></select><span id="socialAudience">礼物将送到所选玩家座位</span></div></div>

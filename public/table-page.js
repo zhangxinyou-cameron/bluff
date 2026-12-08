@@ -309,7 +309,8 @@ function renderGame(g) {
     const cls = `player-card ${p.id===mySeatId?'is-self':''} ${p.folded?'folded':''} ${g.currentPlayerIndex===idx?'active':''} ${p.allIn?'allin':''}`;
     if(g.dealing&&p.isActive)cardsHtml='<div class="card card-back"></div><div class="card card-back"></div>';
     if(!p.isActive)cardsHtml=`<span class="sitting-out">${p.disconnected?'已退桌':p.chips>0?'本手旁观 · 下手加入':g.allowBuyIn?'待买入 · 观战':'已出局'}</span>`;
-    let html = `<div class="${cls}" data-seat="${p.id}" role="button" tabindex="0" aria-label="与${escapeHtml(p.name)}互动" onclick="RiverTable.open(${p.id})" onkeydown="if(event.key==='Enter')RiverTable.open(${p.id})">`;
+    const seatLabel = p.id===mySeatId ? '查看我的座位' : `与${escapeHtml(p.name)}互动`;
+    let html = `<div class="${cls}" data-seat="${p.id}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="${seatLabel}" onclick="RiverTable.open(${p.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();RiverTable.open(${p.id});}">`;
     if (idx === g.dealerIndex) html += `<div class="dealer-btn">庄</div>`;
     if(p.id===mySeatId)html+='<span class="self-seat-label">你</span>';
     const position=p.position;

@@ -12,6 +12,34 @@
   el('socialAudience').insertAdjacentHTML('afterend','<span id="socialPeekThreshold" class="social-threshold"></span>');
   const thresholdText=value=>value==null?'手动确认':`小费 ≥ ${value} 筹码自动同意`;
   const myThreshold=()=>data?.roster?.find(p=>p.id===mySeatId)?.peekThreshold??null;
+  function renderOwnSeat(player, game) {
+    el('ownSeatAvatar').innerHTML = RiverAvatars.markup(player.avatar);
+    el('ownSeatName').textContent = player.name;
+    el('ownSeatPosition').textContent = player.position?.label || '';
+    el('ownSeatPosition').hidden = !player.position;
+    el('ownSeatChips').textContent = chipAmount(player.chips);
+    el('ownSeatDebt').textContent = chipAmount(player.bankDebt);
+    el('ownSeatNet').textContent = chipAmount(player.chips - player.bankDebt);
+    el('ownSeatThreshold').textContent = thresholdText(myThreshold());
+    el('ownSeatPeekBtn').disabled = !wsConnected || !!window.RiverSession?.getDiagnostics().pending;
+    el('ownSeatBankBtn').hidden = !game.allowBuyIn;
+  }
+  function openOwnSeat() {
+    const game = state();
+    const player = game?.players.find(player => player.id === mySeatId);
+    if (!player) return;
+    const dialog = el('ownSeatDialog');
+    renderOwnSeat(player, game);
+    if (!dialog.open) dialog.showModal();
+  }
+  el('ownSeatPeekBtn').onclick = () => {
+    el('ownSeatDialog').close();
+    openPeekSettings();
+  };
+  el('ownSeatBankBtn').onclick = () => {
+    el('ownSeatDialog').close();
+    openBank();
+  };
   function openPeekSettings(){if(!data)return;const value=myThreshold();el('peekAutoEnabled').checked=value!=null;el('peekThresholdAmount').value=value??0;el('peekThresholdAmount').disabled=value==null;el('peekThresholdCurrent').textContent='当前公开设置：'+thresholdText(value);if(!el('peekSettingsDialog').open)el('peekSettingsDialog').showModal();}
   function savePeekSettings(){const raw=el('peekThresholdAmount').value,value=el('peekAutoEnabled').checked?Number(raw):null;if(value!==null&&(raw.trim()===''||!Number.isSafeInteger(value)||value<0)){toast('门槛请输入非负整数',false);return;}cmd('peekThreshold',{threshold:value});}
   document.body.insertAdjacentHTML('beforeend','<div id="tableFeedback" class="table-feedback" popover="manual" hidden role="status" aria-live="polite"></div>');
@@ -37,11 +65,16 @@
   }
   function replyPeek(accept,id=activePeek){if(!id||replyPending)return;if(cmd('peekReply',{peekId:id,accept})){replyPending=id;for(const button of el('peekConsentDialog').querySelectorAll('button'))button.disabled=true;}}
   el('tableBlindMode').insertAdjacentHTML('beforeend','<option value="standard">标准：SB半倍 / BB1倍</option>');
-  const giftCaptions={tomato:'来点热闹',coffee:'慢慢想，喝一杯',flower:'好牌与好运',cheers:'为这一手干杯'};
+  const giftCaptions={tomato:'来点热闹',coffee:'慢慢想，喝一杯',flower:'好牌与好运',cheers:'为这一手干杯',kindness:'送一颗爱心'};
+  function giftAction(id) {
+    const gift = data?.packs?.gifts.find(item => item.id === id);
+    return gift?.action || gift?.label || '送出心意';
+  }
   function giftArt(id,fallback='♠'){
     const paths={
       tomato:'<path fill="#b9614d" stroke="#e1a18a" d="M18 28C9 30 9 47 17 54c6 6 24 6 30 0 9-8 8-24-1-27-8-3-12 1-14 1s-6-4-14 0Z"/><path fill="#809768" stroke="#a4b283" d="m32 29-12-7 10 1 3-11 3 11 11-2-12 9-3 7Z"/><path stroke="#e7b39a" d="M20 37c-3 3-3 7-1 10"/>',
       coffee:'<path fill="#cfba8c" fill-opacity=".18" d="M15 27h30v14c0 13-30 13-30 0Z"/><path d="M15 27h30v14c0 13-30 13-30 0Zm30 2h4c10 0 10 13-4 13M10 54h42M23 19c-6-7 5-7 0-14m11 14c-6-7 5-7 0-14"/>',
+      kindness:'<path fill="#ad585e" stroke="#efb2ac" d="M32 53 13 35C-6 16 20 2 32 20 44 2 70 16 51 35Z"/><path stroke="#ffd3c5" d="M16 24a7 7 0 0 1 7-6"/><path stroke="#dbbd88" d="M49 7v7m-3.5-3.5h7"/>',
       flower:'<path stroke="#819d76" d="m32 52 2-24m-1 14c-11 0-14-8-14-8 11-1 14 8 14 8Zm1 4c10 0 14-8 14-8-10-1-14 8-14 8Z"/><path fill="#b77579" fill-opacity=".5" stroke="#db9d9c" d="M34 29c-13 1-19-11-12-15-2-9 8-12 12-5 6-8 16-2 12 5 9 6 0 16-12 15Z"/><path stroke="#db9d9c" d="M27 16c8-2 14 2 10 7-7 3-13-5-5-9"/>',
       cheers:'<path fill="#cfba8c" fill-opacity=".16" d="m13 17 15-4 7 22-15 4Zm23-4 15 4-7 22-15-4Z"/><path d="m13 17 15-4 7 22c-1 8-12 11-15 4Zm23-4 15 4-7 22c-3 9-14 5-15-4ZM27 43l4 12m-11 2 17-5m0-9-4 12m-5-3 16 5M17 27l14-4m3 0 14 4M32 5v4m-11-4 3 4m19-4-3 4"/>'
     };
@@ -62,6 +95,7 @@
   }
   function render(value,locked){
     data=value;const game=value.game,me=game?.players.find(p=>p.id===mySeatId),options=people();
+    if(me&&el('ownSeatDialog').open)renderOwnSeat(me,game);
     const key=JSON.stringify(options.map(p=>[p.id,p.name,p.connected]));
     if(key!==targetKey){targetKey=key;const selected=el('socialTarget').value;el('socialTarget').innerHTML=options.length?options.map(p=>`<option value="${p.id}">${esc(p.name)}${p.connected===false?'（暂离）':''}</option>`).join(''):'<option value="">暂无其他玩家</option>';if(options.some(p=>String(p.id)===selected))el('socialTarget').value=selected;}
     const packKey=JSON.stringify(value.packs);
@@ -90,8 +124,9 @@
     }
   }
   function targetChanged(){
-    const game=state(),me=game?.players.find(p=>p.id===mySeatId),target=game?.players.find(p=>p.id===Number(el('socialTarget').value));
-    const selected=people().find(p=>p.id===Number(el('socialTarget').value)),busy=!!window.RiverSession?.getDiagnostics().pending;
+    const game=state(),me=game?.players.find(p=>p.id===mySeatId),selection=el('socialTarget').value;
+    const selected=people().find(p=>String(p.id)===selection),busy=!!window.RiverSession?.getDiagnostics().pending;
+    const target=selected&&game?.players.find(p=>p.id===selected.id);
     el('socialAvatar').innerHTML=RiverAvatars.markup(selected?.avatar);
     el('socialPresence').textContent=selected?selected.connected===false?'暂离':selected.isAI?'人机':'在桌':'';
     el('socialPresence').dataset.online=String(!!selected&&selected.connected!==false);
@@ -103,7 +138,7 @@
     el('peekHelp').textContent=request?request.status==='pending'?'申请已发送，等待对方答复。':'本手已向这位玩家申请过，可查看上方结果。':can?me.chips===0?'观战也可申请看牌，无筹码时小费填0；需对方同意。':'小费于本手结算后转账；对方拒绝或申请过期均不扣款。':'本手弃牌或无筹码观战时，可向在线真人申请看牌。';
     for(const button of el('giftButtons').querySelectorAll('button'))button.disabled=!selected||!wsConnected||busy;
     for(const button of el('phraseButtons').querySelectorAll('button'))button.disabled=!wsConnected||busy;
-    el('kickPlayerBtn').hidden=!isHost;el('kickPlayerBtn').disabled=!el('socialTarget').value||!wsConnected;
+    el('kickPlayerBtn').hidden=!isHost;el('kickPlayerBtn').disabled=!selected||!wsConnected;
     el('kickPlayerBtn').textContent=selected?.isAI?'移除所选人机':'踢出所选玩家';
   }
   function setTab(tab,focus=false){
@@ -111,7 +146,11 @@
     for(const button of document.querySelectorAll('[data-social-tab]')){const active=button.dataset.socialTab===tab;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;el(button.getAttribute('aria-controls')).hidden=!active;if(active&&focus)button.focus();}
     el('socialDialog').dataset.tab=tab;targetChanged();
   }
-  function open(target,tab){if(!data)return;render(data,false);if(target!==undefined&&target!==mySeatId)el('socialTarget').value=String(target);
+  function open(target,tab){
+    if(!data)return;
+    if(target===mySeatId){openOwnSeat();return;}
+    render(data,false);
+    if(target!==undefined)el('socialTarget').value=String(target);
     const incoming=data.peekRequests?.some(r=>r.to===mySeatId&&r.status==='pending');setTab(tab==='manage'?'gifts':tab||incoming&&'peek'||'gifts');el('socialHostActions').open=tab==='manage';
     clearTimeout(feedbackTimer);el('socialFeedback').textContent='轻松互动，享受每一手好牌。';el('socialFeedback').dataset.state='';
     if(!el('socialDialog').open)el('socialDialog').showModal();
@@ -173,10 +212,10 @@
     if(ack.command==='peekThreshold'){if(ack.ok)el('peekSettingsDialog').close();toast(ack.message||'门槛设置已处理',ack.ok);return;}
     if(ack.command==='avatar'){if(ack.ok){RiverAvatars.save(request?.avatar||RiverAvatars.read());el('avatarDialog').close();avatarUI();}toast(ack.ok?'头像已更新':ack.message||'头像更新失败',ack.ok);return;}
     if(ack.command==='peekReply'){if(replyPending===request?.peekId)replyPending='';if(ack.ok){if(activePeek===request?.peekId)el('peekConsentDialog').close();}else toast(ack.message||'申请已过期',false);}
-    if(ack.command==='gift'){toast(ack.ok?`已向 ${name(request?.target)} ${data?.packs?.gifts.find(g=>g.id===request?.giftId)?.label||'送出心意'}`:ack.message||'互动未发送，请重试',ack.ok);}
+    if(ack.command==='gift'){toast(ack.ok?`已向 ${name(request?.target)} ${giftAction(request?.giftId)}`:ack.message||'互动未发送，请重试',ack.ok);}
     if(!el('socialDialog').open||!['phrase','gift','peekRequest','peekReply','kick'].includes(ack.command))return;
     let message=ack.message;
-    if(ack.ok&&!message){if(ack.command==='phrase')message='这句话已送到整桌朋友的聊天里。';else if(ack.command==='gift')message=`已向 ${name(request?.target)} ${data.packs.gifts.find(g=>g.id===request?.giftId)?.label||'送出心意'}。`;else if(ack.command==='peekReply')message='已婉拒这次看牌申请。';else if(ack.command==='kick')message='已将所选玩家移出房间。';}
+    if(ack.ok&&!message){if(ack.command==='phrase')message='这句话已送到整桌朋友的聊天里。';else if(ack.command==='gift')message=`已向 ${name(request?.target)} ${giftAction(request?.giftId)}。`;else if(ack.command==='peekReply')message='已婉拒这次看牌申请。';else if(ack.command==='kick')message='已将所选玩家移出房间。';}
     el('socialFeedback').textContent=message||'操作已处理';el('socialFeedback').dataset.state=ack.ok?'success':'warning';
     clearTimeout(feedbackTimer);feedbackTimer=setTimeout(()=>{el('socialFeedback').textContent='轻松互动，享受每一手好牌。';el('socialFeedback').dataset.state='';},4000);
   }
@@ -187,7 +226,7 @@
   window.RiverTable={update,layout,render,clock,event,open,openAvatar,openPeekSettings,savePeekSettings,setTab,targetChanged,raiseTo,raiseInput,feedback,
     requestPeek:()=>cmd('peekRequest',{target:Number(el('socialTarget').value),tip:Number(el('peekTip').value),handNumber:state()?.handNumber}),
     kick:()=>cmd('kick',{target:Number(el('socialTarget').value)}),setMode:mode=>cmd('deckMode',{mode}),setBlinds:mode=>cmd('blindMode',{mode}),vote:twice=>cmd('runoutVote',{twice,handNumber:state()?.handNumber}),
-    stop:()=>{playing=false;data=null;activePeek='';replyPending='';hideTurnNotice();document.body.classList.remove('in-game');el('playWorkspace').classList.remove('is-playing');el('actionPanel').innerHTML='';for(const id of ['socialDialog','avatarDialog','peekConsentDialog','peekSettingsDialog'])el(id).close();window.scrollTo({top:0});}
+    stop:()=>{playing=false;data=null;activePeek='';replyPending='';hideTurnNotice();document.body.classList.remove('in-game');el('playWorkspace').classList.remove('is-playing');el('actionPanel').innerHTML='';for(const id of ['ownSeatDialog','socialDialog','avatarDialog','peekConsentDialog','peekSettingsDialog'])el(id).close();window.scrollTo({top:0});}
   };
   avatarUI();
 })();
