@@ -53,3 +53,7 @@
   #giftButtons { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
 @media(prefers-reduced-motion:reduce){.social-body>section{animation:none}.turn-notice{animation:none}.gift-choice{transition:none}}
+.result-favorite { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .75rem; margin-block: .35rem .65rem; }
+.favorite-button { min-height: 36px; white-space: nowrap; }
+.history-event .favorite-button { margin-inline-start: .35rem; margin-block: .15rem; }
+.favorite-status { color: #ded29b; font-size: .85rem; }

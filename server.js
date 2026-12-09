@@ -13,6 +13,7 @@ const { findCloudflared, startQuickTunnel } = require('./tunnel');
 const { Accounts, profile } = require('./accounts');
 const { MatchStats } = require('./match-stats');
 const { Leagues } = require('./leagues');
+const { HandCollections } = require('./hand-collections');
 const { identityHttp, json } = require('./identity-http');
 const { readRecords, writeRecord } = require('./local-store');
 
@@ -33,7 +34,7 @@ const MIME = {
 };
 
 const access = new AccessControl();
-let accounts, stats, leagues;
+let accounts, stats, leagues, collections;
 const publicRoot = path.resolve(__dirname, 'public');
 const compress = promisify(gzip);
 const compressedAssets = new Map();
@@ -184,7 +185,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   try {
-    if(accounts&&await identityHttp(req,res,access,accounts,stats,leagues,roomManager,revokeAccounts))return;
+    if(accounts&&await identityHttp(req,res,access,accounts,stats,leagues,roomManager,revokeAccounts,collections))return;
   } catch(error) {
     if(!error.status)console.error('Account or league request:',error.message);
     json(res,{message:error.status?error.message:'本地数据暂时无法访问，请稍后再试'},error.status||500);return;
@@ -314,10 +315,11 @@ function startTunnel(port) {
 function configureIdentity(root, enableLeagues=true) {
   accounts=new Accounts(root);
   stats=new MatchStats(root);
+  collections=new HandCollections(root);
   const leagueStore=new Leagues(root,stats,accounts);
   leagues=enableLeagues?leagueStore:null;
   Object.assign(roomManager,{accounts,stats,leagues});
-  return {accounts,stats,leagues};
+  return {accounts,stats,leagues,collections};
 }
 
 async function startServer(port = PORT) {

@@ -630,7 +630,9 @@
       el('div', { className: 'club-season-top' },
         el('div', { className: 'club-season-title' }, pennant(), el('div', {},
           badge(league.endedAt ? '已结算' : '进行中', !league.endedAt), el('h1', {}, league.name))),
-        !league.endedAt ? el('div', { className: 'club-season-actions' }, invite, active ? enterMatchAction(active) : openMatchAction()) : null),
+        el('div', { className: 'club-season-actions' },
+          el('a', { className: 'club-button club-secondary', href: '/hands.html?league=' + encodeURIComponent(league.code) }, '本联赛收藏'),
+          invite, league.endedAt ? null : active ? enterMatchAction(active) : openMatchAction())),
       matchPanel),
       el('nav', { className: 'club-league-tabs', 'aria-label': '本联赛导航' },
         leagueTabs.filter(([key]) => key !== 'management' || hasManagement)

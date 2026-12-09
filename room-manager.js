@@ -4,6 +4,7 @@ const PokerAI=require('./poker-ai');
 const Avatars=require('./public/avatars');
 const RunoutTimeline=require('./public/runout-timeline');
 const {snapshotDelta}=require('./snapshot-delta');
+const {captureHand,setShownCards}=require('./hand-collections');
 const DEFAULT_TIMING={deal:1800,street:1200,runout:3000,action:350,ai:1100,turn:60000,offlineTurn:30000,reconnectGrace:10000,reserve:1800000,vote:20000};
 const PHASE={pre_flop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',hand_over:'结算'};
 const ACTION={fold:'弃牌 FOLD',check:'过牌 CHECK',call:'跟注 CALL',raise:'加注 RAISE',allin:'梭哈 ALL IN'};
@@ -154,7 +155,7 @@ class RoomManager {
     this.revealRunoutHistory(room,now);
     const presentation=room.presentation?.timeline&&now>=room.blockedUntil?null:room.presentation;
     const cursor=ws.eventCursor||0;
-    const events=room.history.slice(cursor,cursor+25);
+    const events=this.historyEvents(room,ws.uid,cursor);
     if(events.length)ws.eventCursor=events.at(-1).id;
     const state={type:'snapshot',version:room.version,serverTime:now,roomCode:room.code,seatId:ws.seatId,isHost:ws.seatId===0,
       commandSeq:room.people.get(ws.seatId)?.commandSeq||0,settings:room.settings,maxPlayers:room.maxPlayers,aiSlots:room.aiSlots,
@@ -189,7 +190,14 @@ class RoomManager {
       this.publish(room);
     }
   }
-  history(room,ws,after){this.revealRunoutHistory(room);const events=room.history.slice(Math.max(0,Number(after)||0),Math.max(0,Number(after)||0)+25);if(events.length)ws.eventCursor=events.at(-1).id;send(ws,{type:'history',events,hasMore:ws.eventCursor<room.history.length,lastEventId:room.history.length});}
+  historyEvents(room,uid,cursor){
+    return room.history.slice(cursor,cursor+25).map(event=>{
+      if(!event.handId||room.collectableHands.get(event.handId)?.viewers.has(uid))return event;
+      const {handId,...publicEvent}=event;
+      return publicEvent;
+    });
+  }
+  history(room,ws,after){this.revealRunoutHistory(room);const events=this.historyEvents(room,ws.uid,Math.max(0,Number(after)||0));if(events.length)ws.eventCursor=events.at(-1).id;send(ws,{type:'history',events,hasMore:ws.eventCursor<room.history.length,lastEventId:room.history.length});}
   ack(room,ws,data,result,published=false){
     send(ws,{type:'ack',requestId:data.requestId,commandSeq:data.commandSeq,command:data.type,...result});
     if(!published)this.snapshot(room,ws);
@@ -278,7 +286,9 @@ class RoomManager {
     if(data.type==='showFolded'){
       const p=g.players.find(p=>p.id===person.id),optional=p?.folded||g.showdownOccurred===false&&g.winners.includes(person.id);
       if(g.phase!=='hand_over'||data.handNumber!==g.handNumber||p?.holeCards.length!==2||!optional)return fail('当前不能亮牌');
-      p.showFolded=!p.showFolded;return{ok:true};
+      p.showFolded=!p.showFolded;
+      setShownCards(room,p);
+      return{ok:true};
     }
     if(data.type==='action'||data.type==='raise')return this.act(room,person.id,data.type==='raise'?'raise':data.action,data.amount,data);
     return fail('未知操作');
@@ -318,8 +328,9 @@ class RoomManager {
     const g=room.game;
     this.stats?.startHand(room,uid=>this.leagues?.teamId(room.leagueMatch?.leagueCode,uid));
     const blindText=g.blindRule==='ante'?`全员底注 ${g.bigBlind}，庄家再付一份盲注`:g.blindRule==='position'?`庄家左手第一位 ${g.bigBlind}，第二位 ${g.smallBlind}，其余人不付底注`:`标准大小盲 ${g.smallBlind}/${g.bigBlind}`;
+    room.handHistoryStart=room.history.length;
     this.event(room,'hand',`第 ${g.handNumber} 手开始 · ${g.variant==='short'?'36张短牌：6—A，同花大于葫芦，A6789为最小顺子':'52张标准德扑'} · ${blindText}`);
-    for(const p of g.players.filter(p=>p.isActive&&p.totalBet>0))this.event(room,'blind',`${p.name} 投入${g.blindRule==='ante'?'底注/庄家盲注':g.blindSeats?.full===p.id?'1倍盲注':'半倍盲注'} ${p.totalBet}`);
+    for(const p of g.players.filter(p=>p.isActive&&p.totalBet>0))this.event(room,'blind',`${p.name} 投入${g.blindRule==='ante'?'底注/庄家盲注':g.blindSeats?.full===p.id?'1倍盲注':'半倍盲注'} ${p.totalBet}`,{amount:p.totalBet});
     this.pace(room,'hole',0,this.timing.deal);
     if(g.phase==='runout_vote')this.prepareVote(room);
     else if(g.phase==='hand_over')this.recordSettlement(room);
@@ -403,7 +414,9 @@ class RoomManager {
   recordPayouts(room,payouts){
     for(const text of payouts)this.event(room,'payout',text);
     const g=room.game;
-    this.event(room,'result',`第 ${g.handNumber} 手结束${g.phase==='tournament_over'?'，整场结算':''}`);
+    const leagueName=this.leagues?.leagues.get(room.leagueMatch?.leagueCode)?.name;
+    const extra=this.accounts?{handId:captureHand(room,leagueName)}:{};
+    this.event(room,'result',`第 ${g.handNumber} 手结束${g.phase==='tournament_over'?'，整场结算':''}`,extra);
   }
   check(room){
     const g=room.game,total=g.players.reduce((sum,p)=>sum+p.chips-p.bankDebt,0)+g.pot;
@@ -425,7 +438,12 @@ class RoomManager {
   }
   disconnectPlayer(room,seatId){
     const game=room.game,before=game.phase,from=game.communityCards.length,actor=game.currentPlayerIndex;
+    const player=game.players.find(player=>player.id===seatId);
+    const wasFolded=player?.folded;
     E.disconnect(game,seatId);
+    if(E.betting({phase:before})&&wasFolded===false&&player.folded){
+      this.event(room,'departure',`${player.name} 离桌弃牌`,{street:before});
+    }
     if(game.phase==='runout_vote'){
       this.prepareVote(room);
       if(game.runoutVote?.eligibleIds.includes(seatId))this.finishVote(room,false,'争池玩家离线，本手发一次牌');

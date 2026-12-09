@@ -5,6 +5,7 @@ const { scores, title, operationEstimates } = require('./match-stats');
 const { FIRST_OPERATION_VERSION, operationRating, rankOperations } = require('./operation-rating');
 const { practicalTitle } = require('./rating-titles');
 const { playerImage } = require('./player-image');
+const { HAND_ID } = require('./hand-collections');
 
 function json(res, data, status = 200) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -33,7 +34,7 @@ async function readBody(req) {
 
 const accountAssets = new Set(['/account.html', '/account-client.js', '/club.css', '/river-theme.css']);
 
-async function identityHttp(req, res, access, accounts, stats, leagues, rooms, revoke) {
+async function identityHttp(req, res, access, accounts, stats, leagues, rooms, revoke, collections) {
   const url = new URL(req.url, 'http://localhost');
   const { pathname } = url;
   const post = req.method === 'POST';
@@ -51,7 +52,7 @@ async function identityHttp(req, res, access, accounts, stats, leagues, rooms, r
   }
   if (!uid) {
     if (req.method === 'GET' && accountAssets.has(pathname)) return false;
-    if (req.method === 'GET' && ['/', '/index.html', '/club.html'].includes(pathname)) {
+    if (req.method === 'GET' && ['/', '/index.html', '/club.html', '/hands.html'].includes(pathname)) {
       const destination = loginDestination(req.url);
       const location = destination === '/' ? '/account.html' : '/account.html?next=' + encodeURIComponent(destination);
       res.writeHead(303, { Location: location, 'Cache-Control': 'no-store' });
@@ -114,6 +115,23 @@ async function identityHttp(req, res, access, accounts, stats, leagues, rooms, r
         return { id, name, endedAt, leagueCode, hands, voidReason, profit: player.profit, bb: player.bb, playerHands: player.hands };
       }) });
     }
+    return true;
+  }
+  if (pathname === '/api/hand-collections') {
+    if (req.method === 'GET') {
+      const id = url.searchParams.get('id');
+      if (id !== null && !HAND_ID.test(id)) throw error(404, '收藏不存在');
+      json(res, id ? collections.detail(uid, id) : collections.list(uid, url.searchParams));
+    } else if (post) {
+      const { action, id, room, note } = await readBody(req);
+      if (!accounts.session(req, access.token(req)) || !access.authenticated(req)) throw error(401, '请重新登录后操作');
+      if (typeof id !== 'string' || !HAND_ID.test(id)) throw error(400, '手牌编号无效');
+      if (action === 'save') collections.save(uid, id, rooms.games.get(room));
+      else if (action === 'delete') collections.delete(uid, id);
+      else if (action === 'note') { json(res, { note: collections.note(uid, id, note) }); return true; }
+      else throw error(400, '未知收藏操作');
+      json(res, {});
+    } else json(res, { message: '请求方式无效' }, 405);
     return true;
   }
   if (pathname === '/api/team-flags' && req.method === 'GET') {

@@ -17,6 +17,7 @@
   let lastBankPrompt=null,autoBankHand=null,decisionTarget=null;
   const decisionDialogs={fold:'foldDialog',allin:'allinDialog'};
   let warningUntil=0,historyPaintKey='';
+  let favorites=null;
   const now=()=>Date.now()+clockOffset;
   // Keep the result screen locked until a server snapshot carries the settled runout.
   const presentationRemaining=data=>Math.max(data.presentation?.timeline?1:0,(data.interactiveAt||0)-now());
@@ -99,22 +100,69 @@
     for(const event of items||[])if(!seen.has(event.id)){seen.add(event.id);events.push(event);eventId=Math.max(eventId,event.id);window.RiverTable?.event(event);}
     events.sort((a,b)=>a.id-b.id);renderHistory();
   }
+  function favoriteButtons(){
+    if(!identity?.profile||!roomCode)return;
+    const buttons=document.querySelectorAll('[data-favorite-hand]');
+    if(!buttons.length)return;
+    if(favorites?.room!==roomCode){
+      const room=roomCode;
+      favorites={room,saved:new Set(),saving:new Set(),message:''};
+      const current=favorites;
+      window.RiverAccount.request('/api/hand-collections?room='+encodeURIComponent(room)).then(({ids})=>{
+        for(const id of ids)current.saved.add(id);
+        if(favorites===current)favoriteButtons();
+      }).catch(()=>{});
+    }
+    for(const button of buttons){
+      const id=button.dataset.favoriteHand;
+      const saved=favorites.saved.has(id),saving=favorites.saving.has(id);
+      button.disabled=saved||saving;
+      button.textContent=saved?'★ 已收藏':saving?'正在收藏…':'☆ 收藏这手';
+    }
+    for(const status of document.querySelectorAll('[data-favorite-status]')){
+      const hand=status.parentElement.dataset.resultFavorite;
+      status.textContent=!hand||hand===favorites.noticeHand?favorites.message:'';
+      status.hidden=!status.textContent;
+    }
+  }
+  function resultFavorite(){
+    const state=lastSnapshot?.game;
+    if(!identity?.profile||!['hand_over','tournament_over'].includes(state?.phase)||presentationRemaining(lastSnapshot)>0)return;
+    const hand=events.findLast(event=>event.kind==='result'&&event.hand===state.handNumber&&event.handId);
+    const winner=document.querySelector('.result-card .winners');
+    if(!hand||!winner)return;
+    if(winner.nextElementSibling?.dataset.resultFavorite!==hand.handId){
+      const row=document.createElement('div');
+      row.className='result-favorite';
+      row.dataset.resultFavorite=hand.handId;
+      row.innerHTML='<button class="sound-button favorite-button" type="button">☆ 收藏这手</button><span class="favorite-status" data-favorite-status role="status" hidden></span>';
+      row.firstElementChild.dataset.favoriteHand=hand.handId;
+      winner.after(row);
+    }
+    favoriteButtons();
+  }
   function renderHistory(){
     const box=node('chatBox'),filter=node('historyFilter').value||'all';
     const presenting=lastSnapshot?.presentation&&presentationRemaining(lastSnapshot)>0;
-    const key=`${roomCode}-${events.length}-${eventId}-${filter}-${historyLimit}-${presenting?lastSnapshot.game?.handNumber:'shown'}`;
+    const blocked=lastSnapshot&&presentationRemaining(lastSnapshot)>0;
+    const key=`${roomCode}-${events.length}-${eventId}-${filter}-${historyLimit}-${blocked?lastSnapshot.game?.handNumber:'shown'}`;
     if(key===historyPaintKey)return;
     historyPaintKey=key;
     const filtered=events.filter(event=>!(presenting&&event.hand===lastSnapshot.game?.handNumber&&!event.runout&&['street','payout','result'].includes(event.kind))&&(filter==='all'||(filter==='chat'?['chat','phrase'].includes(event.kind):!['chat','phrase'].includes(event.kind))));
     const nearBottom=(box.scrollHeight||0)-(box.scrollTop||0)-(box.clientHeight||0)<70;
     box.innerHTML=filtered.slice(-historyLimit).map(event=>{
       const time=new Date(event.time).toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
-      return `<div class="history-event event-${escapeHtml(event.kind)}"><span class="history-meta">${time} · ${event.hand?'第 '+event.hand+' 手':'等待室'}</span><span>${['chat','phrase'].includes(event.kind)?`<b>${escapeHtml(event.name)}：</b>`:''}${escapeHtml(event.text)}</span></div>`;
+      const favorite=identity?.profile&&event.kind==='result'&&event.handId&&
+        !(event.hand===lastSnapshot?.game?.handNumber&&blocked)
+        ?` <button class="sound-button favorite-button" data-favorite-hand="${escapeHtml(event.handId)}" type="button">☆ 收藏这手</button>`:'';
+      return `<div class="history-event event-${escapeHtml(event.kind)}"><span class="history-meta">${time} · ${event.hand?'第 '+event.hand+' 手':'等待室'}</span><span>${['chat','phrase'].includes(event.kind)?`<b>${escapeHtml(event.name)}：</b>`:''}${escapeHtml(event.text)}${favorite}</span></div>`;
     }).join('');
     node('loadEarlierBtn').hidden=filtered.length<=historyLimit;
     node('historyCount').textContent=`本场 ${events.length} 条记录`;
     if(nearBottom)box.scrollTop=box.scrollHeight;
     node('chatQuick').innerHTML='';
+    favoriteButtons();
+    resultFavorite();
   }
   function snapshot(data,historyOnly=false){
     if(data.roomCode!==entry?.roomCode||!Number.isSafeInteger(data.version)||
@@ -361,6 +409,8 @@
         showResultScreen(state,data.reconnectingPlayers);
         node('nextHandBankBtn').disabled=locked;
       }
+      resultFavorite();
+      renderHistory();
       node('nextHandBtn')&&(node('nextHandBtn').disabled=!!pending||!wsConnected||(state.nextHandReady||[]).includes(mySeatId));
     }else{showGameScreen();renderGame(view);}
     const blindRule=state.blindRule||(state.variant==='short'?'ante':'standard'),blindLabel=blindRule==='ante'?'全员底注＋庄家盲注':blindRule==='position'?'下家1倍 / 下下家半倍':'标准大小盲';
@@ -583,6 +633,25 @@
   }
   node('historyFilter').onchange=renderHistory;
   node('loadEarlierBtn').onclick=()=>{historyLimit+=100;renderHistory();};
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-favorite-hand]');
+    if(!button||!favorites)return;
+    const id=button.dataset.favoriteHand,current=favorites;
+    if(current.saved.has(id)||current.saving.has(id))return;
+    current.saving.add(id);
+    current.noticeHand=id;
+    current.message='';
+    favoriteButtons();
+    try{
+      await window.RiverAccount.request('/api/hand-collections',{action:'save',id,room:current.room});
+      current.saved.add(id);
+      current.message='已保存到「我的手牌」';
+    }catch(error){current.message=error.message;}
+    finally{
+      current.saving.delete(id);
+      if(favorites===current)favoriteButtons();
+    }
+  });
   node('exportHistoryBtn').onclick=()=>{
     const text=events.map(event=>`${new Date(event.time).toLocaleString('zh-CN')} 第${event.hand}手 ${event.kind==='chat'?event.name+'：':''}${event.text}`).join('\n');
     const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=`牌局-${roomCode}-记录.txt`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

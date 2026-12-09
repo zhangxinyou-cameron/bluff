@@ -9,7 +9,7 @@ const ATTEMPT_MS = 15 * 60 * 1000;
 
 function loginDestination(url) {
   if (typeof url !== 'string' || /[\r\n]/.test(url)) return '/';
-  if (url === '/club.html' || /^\/club\.html\?league=[0-9]{8}$/.test(url)) return url;
+  if (/^\/(?:club|hands)\.html(?:\?league=[0-9]{8})?$/.test(url)) return url;
   if (/^\/\?leagueMatch=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(url)) return url;
   return '/';
 }
