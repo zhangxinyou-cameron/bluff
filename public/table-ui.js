@@ -81,7 +81,13 @@
     return paths[id]?`<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id]}</svg>`:`<span aria-hidden="true">${esc(fallback)}</span>`;
   }
   function people(){const map=new Map((data?.roster||[]).filter(p=>!p.kicked&&!p.retired).map(p=>[p.id,p]));for(const p of state()?.players||[])if(!p.disconnected)map.set(p.id,p);return[...map.values()].filter(p=>p.id!==mySeatId);}
-  function update(value){data=value;}
+  function update(value){
+    const previous=data;
+    data=value;
+    if(document.hidden||!previous?.game||previous.roomCode!==value.roomCode||previous.game.handNumber!==value.game?.handNumber)return;
+    const shown=value.game?.players.filter(p=>p.privateReveal&&!previous.game.players.some(old=>old.id===p.id&&old.privateReveal));
+    if(shown?.length)toast(shown.map(p=>p.name).join('、')+' 向你亮牌');
+  }
   function layout(value,remaining){
     data=value;const game=value.game,next=!!game&&(!['hand_over','tournament_over'].includes(game.phase)||remaining>0);
     el('sessionToolbar').hidden=false;
@@ -110,7 +116,7 @@
     if(requestsKey!==inboxKey){inboxKey=requestsKey;
       el('peekInbox').innerHTML=incoming.map(r=>`<div class="peek-request"><span class="request-eyebrow">收到看牌申请</span><strong>${esc(name(r.from))} 想看看你的牌</strong><small>${r.tip?'自愿小费 '+r.tip+' · 本手结算后转账':'未附小费'} · 10秒内有效</small><div><button class="peek-accept" data-peek="${esc(r.id)}" data-accept="true">同意，仅向TA亮牌</button><button class="peek-decline" data-peek="${esc(r.id)}" data-accept="false">婉拒</button></div></div>`).join('');
       const outgoing=requests.filter(r=>r.from===mySeatId);el('peekOutbox').hidden=!outgoing.length;
-      el('peekOutbox').innerHTML=outgoing.map(r=>`<div class="peek-receipt" data-state="${esc(r.status)}"><span>${esc(name(r.to))}</span><strong>${esc({pending:'等待答复',approved:'已同意 · 仅你可见',declined:'对方已婉拒',expired:'申请已过期'}[r.status]||r.status)}</strong></div>`).join('');
+      el('peekOutbox').innerHTML=outgoing.map(r=>`<div class="peek-receipt" data-state="${esc(r.status)}"><span>${esc(name(r.to))}</span><strong>${esc({pending:'等待答复',approved:'已同意 · 仅你可见',shared:'对方已主动亮牌 · 未扣小费',declined:'对方已婉拒',expired:'申请已过期'}[r.status]||r.status)}</strong></div>`).join('');
     }
     targetChanged();avatarUI();peekClock(window.RiverSession.getDiagnostics().serverNow);
     el('peekSettingsBtn').textContent='看牌门槛 · '+(myThreshold()==null?'手动':myThreshold()+'筹码');
@@ -123,19 +129,27 @@
       panel.innerHTML=`<div><strong>梭哈协商 · 发两次？</strong><span id="voteCountdown"></span><small>每个主池/边池各分两份；需全员同意，超时或拒绝则发一次。</small><span>${vote.yesIds.length}/${vote.eligibleIds.length} 已同意 · ${vote.eligibleIds.map(id=>esc(name(id))+(vote.yesIds.includes(id)?' ✓':'')).join('、')}</span></div>${eligible?`<button id="voteTwiceBtn" class="action-btn" ${yes||locked?'disabled':''} onclick="RiverTable.vote(true)">${yes?'已同意 · 等待他人':'同意发两次'}</button><button id="voteOnceBtn" class="action-btn" ${locked?'disabled':''} onclick="RiverTable.vote(false)">发一次</button>`:'<span>等待争池玩家协商</span>'}`;
     }
   }
+  function canShowTo(game,target){
+    return game?.phase!=='tournament_over'&&game?.players.find(p=>p.id===mySeatId)?.holeCards.length===2&&
+      !!target&&target.id!==mySeatId&&target.folded&&target.isActive&&!target.isAI&&!target.disconnected&&target.connected!==false;
+  }
   function targetChanged(){
     const game=state(),me=game?.players.find(p=>p.id===mySeatId),selection=el('socialTarget').value;
     const selected=people().find(p=>String(p.id)===selection),busy=!!window.RiverSession?.getDiagnostics().pending;
     const target=selected&&game?.players.find(p=>p.id===selected.id);
     el('socialAvatar').innerHTML=RiverAvatars.markup(selected?.avatar);
-    el('socialPresence').textContent=selected?selected.connected===false?'暂离':selected.isAI?'人机':'在桌':'';
+    el('socialPresence').textContent=selected?selected.connected===false?'暂离':selected.isAI?'人机':target?.folded&&target.isActive?'已弃牌':'在桌':'';
     el('socialPresence').dataset.online=String(!!selected&&selected.connected!==false);
     el('socialPeekThreshold').textContent=selected&&!selected.isAI?'对方看牌门槛：'+thresholdText(selected.peekThreshold):'';
     el('socialAudience').textContent=socialTab==='phrases'?'语言包会发送给整桌朋友':socialTab==='peek'?'由这位玩家决定是否向你亮牌':'礼物将送到所选玩家座位';
     const request=data?.peekRequests?.find(r=>r.from===mySeatId&&r.to===target?.id);
-    const can=!!game&&PokerEngine.canRequestPeek(me)&&game.phase!=='tournament_over'&&!!target&&!target.isAI&&!target.disconnected&&target.connected!==false&&!request;
+    const can=!!game&&PokerEngine.canRequestPeek(me)&&game.phase!=='tournament_over'&&!!target&&!target.isAI&&!target.disconnected&&target.connected!==false&&!request&&!target.privateReveal;
     el('requestPeekBtn').disabled=!can||!wsConnected||busy;
-    el('peekHelp').textContent=request?request.status==='pending'?'申请已发送，等待对方答复。':'本手已向这位玩家申请过，可查看上方结果。':can?me.chips===0?'观战也可申请看牌，无筹码时小费填0；需对方同意。':'小费于本手结算后转账；对方拒绝或申请过期均不扣款。':'本手弃牌或无筹码观战时，可向在线真人申请看牌。';
+    el('peekHelp').textContent=target?.privateReveal?'对方已向你亮牌。':request?request.status==='pending'?'申请已发送，等待对方答复。':'本手已向这位玩家申请过，可查看上方结果。':can?me.chips===0?'观战也可申请看牌，无筹码时小费填0；需对方同意。':'小费于本手结算后转账；对方拒绝或申请过期均不扣款。':'本手弃牌或无筹码观战时，可向在线真人申请看牌。';
+    const show=el('privateShowBtn'),sent=data?.sharedWith?.includes(target?.id);
+    show.hidden=!canShowTo(game,target);
+    show.disabled=sent||!wsConnected||busy;
+    show.textContent=sent?'本手已向对方亮牌':'仅向这位玩家亮牌';
     for(const button of el('giftButtons').querySelectorAll('button'))button.disabled=!selected||!wsConnected||busy;
     for(const button of el('phraseButtons').querySelectorAll('button'))button.disabled=!wsConnected||busy;
     el('kickPlayerBtn').hidden=!isHost;el('kickPlayerBtn').disabled=!selected||!wsConnected;
@@ -193,6 +207,7 @@
   }
   el('phraseButtons').addEventListener('click',e=>{const button=e.target.closest('[data-phrase]');if(button)cmd('phrase',{phraseId:button.dataset.phrase});});
   el('giftButtons').addEventListener('click',e=>{const button=e.target.closest('[data-gift]');if(button&&!button.disabled&&cmd('gift',{giftId:button.dataset.gift,target:Number(el('socialTarget').value)}))el('socialDialog').close();});
+  el('privateShowBtn').onclick=()=>cmd('showPrivately',{target:Number(el('socialTarget').value),handNumber:state()?.handNumber});
   el('peekInbox').addEventListener('click',e=>{const button=e.target.closest('[data-peek]');if(button)replyPeek(button.dataset.accept==='true',button.dataset.peek);});
   el('peekConsentAccept').onclick=()=>replyPeek(true);el('peekConsentDecline').onclick=()=>replyPeek(false);
   el('peekConsentDialog').addEventListener('cancel',e=>{e.preventDefault();replyPeek(false);});
@@ -213,6 +228,7 @@
     if(ack.command==='avatar'){if(ack.ok){RiverAvatars.save(request?.avatar||RiverAvatars.read());el('avatarDialog').close();avatarUI();}toast(ack.ok?'头像已更新':ack.message||'头像更新失败',ack.ok);return;}
     if(ack.command==='peekReply'){if(replyPending===request?.peekId)replyPending='';if(ack.ok){if(activePeek===request?.peekId)el('peekConsentDialog').close();}else toast(ack.message||'申请已过期',false);}
     if(ack.command==='gift'){toast(ack.ok?`已向 ${name(request?.target)} ${giftAction(request?.giftId)}`:ack.message||'互动未发送，请重试',ack.ok);}
+    if(ack.command==='showPrivately'){if(ack.ok)el('socialDialog').close();toast(ack.message||'亮牌未完成，请重试',ack.ok);return;}
     if(!el('socialDialog').open||!['phrase','gift','peekRequest','peekReply','kick'].includes(ack.command))return;
     let message=ack.message;
     if(ack.ok&&!message){if(ack.command==='phrase')message='这句话已送到整桌朋友的聊天里。';else if(ack.command==='gift')message=`已向 ${name(request?.target)} ${giftAction(request?.giftId)}。`;else if(ack.command==='peekReply')message='已婉拒这次看牌申请。';else if(ack.command==='kick')message='已将所选玩家移出房间。';}
@@ -223,7 +239,7 @@
   function raiseInput(value){const game=state(),me=game.players.find(p=>p.id===mySeatId);raiseValue=Math.max(game.currentBet+game.minRaise,Math.min(me.chips+me.currentBet,Math.floor(Number(value)||0)));const slider=document.querySelector('.raise-slider input[type=range]');if(slider)slider.value=raiseValue;}
   const viewport=()=>document.documentElement.style.setProperty('--play-height',Math.round(window.visualViewport?.height||innerHeight)+'px');
   viewport();window.addEventListener('resize',viewport);window.visualViewport?.addEventListener('resize',viewport);
-  window.RiverTable={update,layout,render,clock,event,open,openAvatar,openPeekSettings,savePeekSettings,setTab,targetChanged,raiseTo,raiseInput,feedback,
+  window.RiverTable={update,layout,render,clock,event,open,canShowTo,openAvatar,openPeekSettings,savePeekSettings,setTab,targetChanged,raiseTo,raiseInput,feedback,
     requestPeek:()=>cmd('peekRequest',{target:Number(el('socialTarget').value),tip:Number(el('peekTip').value),handNumber:state()?.handNumber}),
     kick:()=>cmd('kick',{target:Number(el('socialTarget').value)}),setMode:mode=>cmd('deckMode',{mode}),setBlinds:mode=>cmd('blindMode',{mode}),vote:twice=>cmd('runoutVote',{twice,handNumber:state()?.handNumber}),
     stop:()=>{playing=false;data=null;activePeek='';replyPending='';hideTurnNotice();document.body.classList.remove('in-game');el('playWorkspace').classList.remove('is-playing');el('actionPanel').innerHTML='';for(const id of ['ownSeatDialog','socialDialog','avatarDialog','peekConsentDialog','peekSettingsDialog'])el(id).close();window.scrollTo({top:0});}

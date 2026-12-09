@@ -10,6 +10,42 @@ function table(t,n=3){
   const latest=ws=>ws.messages.filter(x=>x.type==='snapshot').at(-1);
   return{m,r,sockets,join,command,start,act,latest};
 }
+test('direct showing is scoped to one folded player and settles no pending tip',t=>{
+  const f=table(t,4);
+  f.start();
+  const g=f.r.game;
+  const target=g.players[g.currentPlayerIndex].id;
+  f.act('fold');
+  const [owner,other,secondOwner]=g.players.filter(p=>p.id!==target).map(p=>p.id);
+  const show=(from,to,handNumber=g.handNumber)=>f.command(f.sockets[from],'showPrivately',{target:to,handNumber});
+  assert.equal(show(owner,other).ok,false);
+  assert.equal(show(owner,owner).ok,false);
+  assert.equal(show(owner,target,g.handNumber-1).ok,false);
+  const balance=g.players.map(p=>p.chips),history=f.r.history.length;
+  const requested=f.command(f.sockets[target],'peekRequest',{target:owner,tip:25,handNumber:g.handNumber});
+  assert.equal(requested.ok,true);
+  assert.equal(show(owner,target).ok,true);
+  assert.equal(show(owner,target).duplicate,true);
+  assert.equal(f.command(f.sockets[target],'peekRequest',{target:owner,tip:25,handNumber:g.handNumber}).ok,false);
+  assert.equal(g.peekRequests[0].status,'shared');
+  assert.deepEqual(g.tips,[]);
+  assert.deepEqual(g.players.map(p=>p.chips),balance);
+  assert.equal(f.r.history.length,history);
+  const view=id=>f.latest(f.sockets[id]);
+  assert.deepEqual(view(target).game.players.find(p=>p.id===owner).holeCards,g.players.find(p=>p.id===owner).holeCards);
+  assert.equal(view(target).game.players.find(p=>p.id===owner).privateReveal,true);
+  assert.deepEqual(view(other).game.players.find(p=>p.id===owner).holeCards,[]);
+  assert.deepEqual(view(other).sharedWith,[]);
+  assert.deepEqual(view(owner).sharedWith,[target]);
+  while(E.betting(g)) f.act();
+  assert.equal(g.phase,'hand_over');
+  assert.equal(show(secondOwner,target).ok,true);
+  assert.equal(view(target).game.players.find(p=>p.id===secondOwner).privateReveal,true);
+  for(const ws of f.sockets)f.command(ws,'handReady',{handNumber:g.handNumber});
+  assert.equal(g.handNumber,2);
+  assert.deepEqual(g.privateReveals,{});
+  assert.deepEqual(view(owner).sharedWith,[]);
+});
 test('temporary leave restores the seat; kick stops automatic resume but a one-time credential permits manual rejoin',t=>{
   const f=table(t),guest=f.sockets[1],token=guest.messages.find(x=>x.type==='joined').resumeToken;
   f.m.handle(guest,{type:'leaveRoom'});assert.equal(f.r.people.get(1).retired,false);

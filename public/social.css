@@ -57,3 +57,5 @@
 .favorite-button { min-height: 36px; white-space: nowrap; }
 .history-event .favorite-button { margin-inline-start: .35rem; margin-block: .15rem; }
 .favorite-status { color: #ded29b; font-size: .85rem; }
+.social-direct-reveal { min-height: 38px; margin-top: .45rem; color: #ead7a1; }
+.result-reveal-btn { min-height: 34px; padding: .25rem .55rem; font-size: .72rem; }

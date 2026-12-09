@@ -8,6 +8,7 @@ module.exports=function install(RoomManager){
     extraSnapshot(room,viewer){
       const g=room.game;
       return{packs:safePacks,peekRequests:(g?.peekRequests||[]).filter(r=>r.from===viewer||r.to===viewer),runoutVote:g?.runoutVote||null,
+        sharedWith:g?.privateReveals?.[viewer]||[],
         roster:[...room.people.values()].map(p=>({id:p.id,name:p.name,avatar:p.avatar,peekThreshold:p.peekThreshold??null,connected:p.connected,kicked:!!p.kicked,retired:p.retired}))};
     },
     extraCommand(room,person,data){
@@ -81,10 +82,24 @@ module.exports=function install(RoomManager){
         if(!gift||!target||data.target===person.id||target.kicked||target.disconnected)return fail('请选择有效的互动对象');
         person.socialAt=Date.now();this.event(room,'gift',`${person.name} 向 ${target.name} ${gift.action||gift.label}`,{giftId:gift.id,from:person.id,to:data.target,name:person.name});return{ok:true};
       }
+      if(data.type==='showPrivately'){
+        if(!g||data.handNumber!==g.handNumber||g.phase==='tournament_over'||me?.holeCards.length!==2)
+          return fail('当前没有可亮出的本手手牌');
+        const target=g.players.find(p=>p.id===data.target);
+        if(!target||target.id===person.id||target.isAI||target.disconnected||target.connected===false||
+            !target.folded||target.holeCards.length!==2)return fail('请选择本手已弃牌的在线玩家');
+        const viewers=g.privateReveals[person.id]||=[];
+        if(viewers.includes(target.id))return{ok:true,duplicate:true,message:'本手已向这位玩家亮牌'};
+        viewers.push(target.id);
+        const pending=g.peekRequests.find(r=>r.from===target.id&&r.to===person.id&&r.status==='pending');
+        if(pending)pending.status='shared';
+        return{ok:true,message:`已仅向 ${target.name} 亮牌`};
+      }
       if(data.type==='peekRequest'){
         if(!g||data.handNumber!==g.handNumber||!E.canRequestPeek(me)||g.phase==='tournament_over')return fail('只有本手已弃牌或无筹码观战的玩家可以申请看牌');
         const target=g.players.find(p=>p.id===data.target),tip=Number(data.tip||0);
         if(!target||target.id===person.id||target.isAI||target.disconnected||target.connected===false||target.holeCards.length!==2)return fail('请选择在线真人玩家');
+        if(g.privateReveals[target.id]?.includes(person.id))return fail('对方已向你亮牌');
         if(!Number.isSafeInteger(tip)||tip<0||tip>me.chips)return fail('小费须为不超过持有筹码的非负整数');
         if(g.peekRequests.some(r=>r.from===person.id&&r.to===target.id))return fail('本手已向此玩家申请过');
         if(g.peekRequests.length>=56)return fail('本手申请已满');

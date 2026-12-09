@@ -444,6 +444,8 @@ function showResultScreen(g,reconnectingPlayers=[]) {
       prHtml += `<span class="unrevealed-hand" style="font-size:10px;color:#a6b69b;margin:0 4px;">未亮牌</span>`;
     }
     prHtml += `</div><span class="pr-hand">${p.handResult?p.handResult.name:(p.folded?'已弃牌':'-')}</span><span class="pr-net ${net>=0?'win':'lose'}">${net>=0?'+':''}${net}</span><span class="pr-chips">💰${p.chips}</span>`;
+    if(p.privateReveal)prHtml+='<span class="private-card-note">仅向你亮牌</span>';
+    if(window.RiverTable?.canShowTo(g,p))prHtml+=` <button type="button" class="sound-button result-reveal-btn" onclick="RiverTable.open(${p.id})" aria-label="向${escapeHtml(p.name)}亮牌">向他亮牌</button>`;
     // Folded players and an uncontested winner may choose to show their own hand.
     if (p.id===mySeatId&&p.holeCards?.length===2&&(p.folded||g.showdownOccurred===false&&g.winners.includes(p.id))) {
       prHtml += ` <button class="action-btn" data-show-hand="${p.id}" style="padding:2px 6px;font-size:10px;" onclick="toggleShowFolded()">${p.showFolded?'隐藏牌':'向全桌亮牌'}</button>`;
