@@ -65,7 +65,7 @@
   }
   function replyPeek(accept,id=activePeek){if(!id||replyPending)return;if(cmd('peekReply',{peekId:id,accept})){replyPending=id;for(const button of el('peekConsentDialog').querySelectorAll('button'))button.disabled=true;}}
   el('tableBlindMode').insertAdjacentHTML('beforeend','<option value="standard">标准：SB半倍 / BB1倍</option>');
-  const giftCaptions={tomato:'来点热闹',coffee:'慢慢想，喝一杯',flower:'好牌与好运',pressure:'嘘，等你行动',kindness:'送一颗爱心'};
+  const giftCaptions={tomato:'来点热闹',coffee:'慢慢想，喝一杯',flower:'好牌与好运',pressure:'等你行动',kindness:'送一颗爱心'};
   function giftAction(id) {
     const gift = data?.packs?.gifts.find(item => item.id === id);
     return gift?.action || gift?.label || '送出心意';
@@ -77,11 +77,9 @@
       kindness:'<path fill="#ad585e" stroke="#efb2ac" d="M32 53 13 35C-6 16 20 2 32 20 44 2 70 16 51 35Z"/><path stroke="#ffd3c5" d="M16 24a7 7 0 0 1 7-6"/><path stroke="#dbbd88" d="M49 7v7m-3.5-3.5h7"/>',
       flower:'<path stroke="#819d76" d="m32 52 2-24m-1 14c-11 0-14-8-14-8 11-1 14 8 14 8Zm1 4c10 0 14-8 14-8-10-1-14 8-14 8Z"/><path fill="#b77579" fill-opacity=".5" stroke="#db9d9c" d="M34 29c-13 1-19-11-12-15-2-9 8-12 12-5 6-8 16-2 12 5 9 6 0 16-12 15Z"/><path stroke="#db9d9c" d="M27 16c8-2 14 2 10 7-7 3-13-5-5-9"/>',
       pressure:`
-        <circle cx="30" cy="28" r="20" fill="#cfba8c" fill-opacity=".16"/>
-        <path d="M18 25q3-3 6 0m12 0q3-3 6 0M25 35q3-3 7 0"/>
-        <path fill="#655639" d="M28 56c-3-1-5-4-6-7l-2-5a3 3 0 0 1 5-3l5 5V31a3.5 3.5 0 0 1 7 0v10l5 1a7 7 0 0 1 5 7v2c0 3-1 5-3 7H31Z"/>
-        <path stroke="#b09a65" d="M37 41v5m5-3v4"/>
-        <path stroke="#a4b283" d="m52 14 3-4m0 10 5-1"/>`,
+        <path fill="#cfba8c" fill-opacity=".22" d="M47 16h-7l-5-3H18a5 5 0 0 0-5 4L9 33a5 5 0 0 0 5 6h15l-1 9a5 5 0 0 0 4 6h2l9-15 4-3Z"/>
+        <rect x="47" y="15" width="10" height="22" rx="2.5" fill="#655639"/>
+        <path stroke="#b09a65" d="M13 25h7m-9 7h7"/>`,
     };
     return paths[id]?`<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id]}</svg>`:`<span aria-hidden="true">${esc(fallback)}</span>`;
   }

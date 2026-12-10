@@ -70,7 +70,7 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
     await host.locator('#tableFeedback').filter({hasText:'已向 小红 施加压力'}).waitFor();
     const pressureEvent=roomManager.games.get(code).history.find(event=>event.giftId==='pressure');
     assert.deepEqual([pressureEvent.from,pressureEvent.to],[0,1]);
-    checks.push('pressure replaces cheers and the shushing illustration matches in the menu and animation');
+    checks.push('the pressure menu and animation use the same thumbs-down illustration');
     await guest.locator('#tableSocialBtn').click();
     for(const [width,height]of[[390,844],[320,568],[844,390],[1280,800]]){
       await guest.setViewportSize({width,height});await fitDialog(guest);

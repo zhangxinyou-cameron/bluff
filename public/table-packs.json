@@ -12,6 +12,6 @@
     {"id":"coffee","label":"送咖啡","emoji":"☕"},
     {"id":"kindness","label":"善意","action":"送出善意","emoji":"♥"},
     {"id":"flower","label":"送鲜花","emoji":"🌹"},
-    {"id":"pressure","label":"压力","action":"施加压力","emoji":"🤫"}
+    {"id":"pressure","label":"压力","action":"施加压力","emoji":"👎"}
   ]
 }
