@@ -65,7 +65,7 @@
   }
   function replyPeek(accept,id=activePeek){if(!id||replyPending)return;if(cmd('peekReply',{peekId:id,accept})){replyPending=id;for(const button of el('peekConsentDialog').querySelectorAll('button'))button.disabled=true;}}
   el('tableBlindMode').insertAdjacentHTML('beforeend','<option value="standard">标准：SB半倍 / BB1倍</option>');
-  const giftCaptions={tomato:'来点热闹',coffee:'慢慢想，喝一杯',flower:'好牌与好运',cheers:'为这一手干杯',kindness:'送一颗爱心'};
+  const giftCaptions={tomato:'来点热闹',coffee:'慢慢想，喝一杯',flower:'好牌与好运',pressure:'嘘，等你行动',kindness:'送一颗爱心'};
   function giftAction(id) {
     const gift = data?.packs?.gifts.find(item => item.id === id);
     return gift?.action || gift?.label || '送出心意';
@@ -76,7 +76,6 @@
       coffee:'<path fill="#cfba8c" fill-opacity=".18" d="M15 27h30v14c0 13-30 13-30 0Z"/><path d="M15 27h30v14c0 13-30 13-30 0Zm30 2h4c10 0 10 13-4 13M10 54h42M23 19c-6-7 5-7 0-14m11 14c-6-7 5-7 0-14"/>',
       kindness:'<path fill="#ad585e" stroke="#efb2ac" d="M32 53 13 35C-6 16 20 2 32 20 44 2 70 16 51 35Z"/><path stroke="#ffd3c5" d="M16 24a7 7 0 0 1 7-6"/><path stroke="#dbbd88" d="M49 7v7m-3.5-3.5h7"/>',
       flower:'<path stroke="#819d76" d="m32 52 2-24m-1 14c-11 0-14-8-14-8 11-1 14 8 14 8Zm1 4c10 0 14-8 14-8-10-1-14 8-14 8Z"/><path fill="#b77579" fill-opacity=".5" stroke="#db9d9c" d="M34 29c-13 1-19-11-12-15-2-9 8-12 12-5 6-8 16-2 12 5 9 6 0 16-12 15Z"/><path stroke="#db9d9c" d="M27 16c8-2 14 2 10 7-7 3-13-5-5-9"/>',
-      cheers:'<path fill="#cfba8c" fill-opacity=".16" d="m13 17 15-4 7 22-15 4Zm23-4 15 4-7 22-15-4Z"/><path d="m13 17 15-4 7 22c-1 8-12 11-15 4Zm23-4 15 4-7 22c-3 9-14 5-15-4ZM27 43l4 12m-11 2 17-5m0-9-4 12m-5-3 16 5M17 27l14-4m3 0 14 4M32 5v4m-11-4 3 4m19-4-3 4"/>'
     };
     return paths[id]?`<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id]}</svg>`:`<span aria-hidden="true">${esc(fallback)}</span>`;
   }

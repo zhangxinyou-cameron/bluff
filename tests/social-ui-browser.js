@@ -57,6 +57,16 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
     const delivered=roomManager.games.get(code).history.find(event=>event.giftId==='kindness');
     assert.deepEqual([delivered.from,delivered.to],[2,1]);
     checks.push('heart sends only to the selected seat and gives immediate delivery feedback');
+    await host.locator('.player-card[data-seat="1"]').click();
+    const pressure=host.getByRole('button',{name:/压力/});
+    assert.equal(await pressure.locator('.gift-art').textContent(),'🤫');
+    assert.equal(await host.getByRole('button',{name:/碰个杯/}).count(),0);
+    await pressure.click();
+    await guest.locator('.gift-flight.gift-pressure').filter({hasText:'🤫'}).waitFor();
+    await host.locator('#tableFeedback').filter({hasText:'已向 小红 施加压力'}).waitFor();
+    const pressureEvent=roomManager.games.get(code).history.find(event=>event.giftId==='pressure');
+    assert.deepEqual([pressureEvent.from,pressureEvent.to],[0,1]);
+    checks.push('pressure replaces cheers and uses the shushing face in the menu and animation');
     await guest.locator('#tableSocialBtn').click();
     for(const [width,height]of[[390,844],[320,568],[844,390],[1280,800]]){
       await guest.setViewportSize({width,height});await fitDialog(guest);
