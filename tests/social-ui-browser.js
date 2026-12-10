@@ -59,14 +59,18 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
     checks.push('heart sends only to the selected seat and gives immediate delivery feedback');
     await host.locator('.player-card[data-seat="1"]').click();
     const pressure=host.getByRole('button',{name:/压力/});
-    assert.equal(await pressure.locator('.gift-art').textContent(),'🤫');
+    const pressureIcon=pressure.locator('.gift-art svg');
+    assert.equal(await pressureIcon.getAttribute('viewBox'),'0 0 64 64');
+    const pressureArt=await pressureIcon.innerHTML();
     assert.equal(await host.getByRole('button',{name:/碰个杯/}).count(),0);
     await pressure.click();
-    await guest.locator('.gift-flight.gift-pressure').filter({hasText:'🤫'}).waitFor();
+    const pressureFlight=guest.locator('.gift-flight.gift-pressure svg');
+    await pressureFlight.waitFor();
+    assert.equal(await pressureFlight.innerHTML(),pressureArt);
     await host.locator('#tableFeedback').filter({hasText:'已向 小红 施加压力'}).waitFor();
     const pressureEvent=roomManager.games.get(code).history.find(event=>event.giftId==='pressure');
     assert.deepEqual([pressureEvent.from,pressureEvent.to],[0,1]);
-    checks.push('pressure replaces cheers and uses the shushing face in the menu and animation');
+    checks.push('pressure replaces cheers and the shushing illustration matches in the menu and animation');
     await guest.locator('#tableSocialBtn').click();
     for(const [width,height]of[[390,844],[320,568],[844,390],[1280,800]]){
       await guest.setViewportSize({width,height});await fitDialog(guest);

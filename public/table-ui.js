@@ -76,6 +76,12 @@
       coffee:'<path fill="#cfba8c" fill-opacity=".18" d="M15 27h30v14c0 13-30 13-30 0Z"/><path d="M15 27h30v14c0 13-30 13-30 0Zm30 2h4c10 0 10 13-4 13M10 54h42M23 19c-6-7 5-7 0-14m11 14c-6-7 5-7 0-14"/>',
       kindness:'<path fill="#ad585e" stroke="#efb2ac" d="M32 53 13 35C-6 16 20 2 32 20 44 2 70 16 51 35Z"/><path stroke="#ffd3c5" d="M16 24a7 7 0 0 1 7-6"/><path stroke="#dbbd88" d="M49 7v7m-3.5-3.5h7"/>',
       flower:'<path stroke="#819d76" d="m32 52 2-24m-1 14c-11 0-14-8-14-8 11-1 14 8 14 8Zm1 4c10 0 14-8 14-8-10-1-14 8-14 8Z"/><path fill="#b77579" fill-opacity=".5" stroke="#db9d9c" d="M34 29c-13 1-19-11-12-15-2-9 8-12 12-5 6-8 16-2 12 5 9 6 0 16-12 15Z"/><path stroke="#db9d9c" d="M27 16c8-2 14 2 10 7-7 3-13-5-5-9"/>',
+      pressure:`
+        <circle cx="30" cy="28" r="20" fill="#cfba8c" fill-opacity=".16"/>
+        <path d="M18 25q3-3 6 0m12 0q3-3 6 0M25 35q3-3 7 0"/>
+        <path fill="#655639" d="M28 56c-3-1-5-4-6-7l-2-5a3 3 0 0 1 5-3l5 5V31a3.5 3.5 0 0 1 7 0v10l5 1a7 7 0 0 1 5 7v2c0 3-1 5-3 7H31Z"/>
+        <path stroke="#b09a65" d="M37 41v5m5-3v4"/>
+        <path stroke="#a4b283" d="m52 14 3-4m0 10 5-1"/>`,
     };
     return paths[id]?`<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id]}</svg>`:`<span aria-hidden="true">${esc(fallback)}</span>`;
   }
