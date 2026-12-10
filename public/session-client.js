@@ -126,19 +126,22 @@
     }
   }
   function resultFavorite(){
+    if(!identity?.profile)return;
     const state=lastSnapshot?.game;
-    if(!identity?.profile||!['hand_over','tournament_over'].includes(state?.phase)||presentationRemaining(lastSnapshot)>0)return;
-    const hand=events.findLast(event=>event.kind==='result'&&event.hand===state.handNumber&&event.handId);
     const winner=document.querySelector('.result-card .winners');
-    if(!hand||!winner)return;
-    if(winner.nextElementSibling?.dataset.resultFavorite!==hand.handId){
-      const row=document.createElement('div');
+    if(!winner)return;
+    let row=winner.parentElement.querySelector('.result-favorite');
+    const settled=['hand_over','tournament_over'].includes(state?.phase)&&presentationRemaining(lastSnapshot)<=0;
+    const hand=settled&&events.findLast(event=>event.kind==='result'&&event.hand===state.handNumber&&event.handId);
+    if(!hand){row?.remove();return;}
+    if(!row){
+      row=document.createElement('div');
       row.className='result-favorite';
-      row.dataset.resultFavorite=hand.handId;
       row.innerHTML='<button class="sound-button favorite-button" type="button">☆ 收藏这手</button><span class="favorite-status" data-favorite-status role="status" hidden></span>';
-      row.firstElementChild.dataset.favoriteHand=hand.handId;
       winner.after(row);
     }
+    row.dataset.resultFavorite=hand.handId;
+    row.firstElementChild.dataset.favoriteHand=hand.handId;
     favoriteButtons();
   }
   function renderHistory(){

@@ -78,6 +78,23 @@ async function main() {
     const secondView = await api(guest, endpoint + '?id=' + hand);
     assert.equal(secondView.ownCards.length, 2);
     assert.ok(secondView.players.every(row => !row.cards.length));
+    for (const number of [2, 3]) {
+      await act(room, 'fold');
+      const result = room.history.findLast(event => event.kind === 'result');
+      assert.equal(result.hand, number);
+      for (const page of [host, guest]) {
+        await page.locator('.result-favorite button[data-favorite-hand="' + result.handId + '"]').waitFor();
+        assert.equal(await favorite(page).count(), 1, '结算区只显示当前这手的收藏按钮');
+        assert.equal(await favorite(page).textContent(), '☆ 收藏这手');
+      }
+      if (number === 2) {
+        for (const page of [host, guest]) {
+          await page.locator('#nextHandBtn').click();
+          await idle(page);
+        }
+        await guest.waitForFunction(() => clientGameState?.handNumber === 3);
+      }
+    }
     await host.goto(base + '/hands.html');
     await host.getByText('查看手牌与操作').click();
     await host.getByText('逐街操作').waitFor();
@@ -132,7 +149,7 @@ async function main() {
     await host.getByRole('button', { name: '取消收藏' }).click();
     await host.getByText('没有符合筛选条件的收藏。').waitFor();
     assert.deepEqual(errors, []);
-    console.log('已验证普通手补收藏、账号隔离、手机备注、联赛筛选、双跑马公开牌和删除');
+    console.log('已验证连续三手仅一个结算收藏入口、历史补收藏、账号隔离、手机备注、联赛筛选、双跑马公开牌和删除');
   } finally {
     await browser?.close();
     roomManager.dispose();
