@@ -84,7 +84,22 @@
     return paths[id]?`<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id]}</svg>`:`<span aria-hidden="true">${esc(fallback)}</span>`;
   }
   function people(){const map=new Map((data?.roster||[]).filter(p=>!p.kicked&&!p.retired).map(p=>[p.id,p]));for(const p of state()?.players||[])if(!p.disconnected)map.set(p.id,p);return[...map.values()].filter(p=>p.id!==mySeatId);}
-  function update(value){
+  const historyFilter=el('historyFilter');
+  let historyFilterKey='';
+  function restoreHistoryFilter(room,uid){
+    const key=`river_history_filter_v1:${uid??'guest'}:${room.roomCode}:${room.league?.id??''}`;
+    if(key===historyFilterKey)return;
+    historyFilterKey=key;
+    let saved;
+    try{saved=sessionStorage.getItem(key);}catch(_){}
+    historyFilter.value=['all','game','chat'].includes(saved)?saved:'chat';
+  }
+  historyFilter.addEventListener('change',()=>{
+    if(!historyFilterKey)return;
+    try{sessionStorage.setItem(historyFilterKey,historyFilter.value);}catch(_){}
+  });
+  function update(value,uid){
+    restoreHistoryFilter(value,uid);
     const previous=data;
     data=value;
     if(document.hidden||!previous?.game||previous.roomCode!==value.roomCode||previous.game.handNumber!==value.game?.handNumber)return;
@@ -100,7 +115,7 @@
     el('managePlayersBtn').hidden=!isHost;el('closeRoomBtn').hidden=!isHost;el('bankBtn').hidden=!game?.allowBuyIn;el('finishSessionBtn').hidden=!isHost||(!game?.allowBuyIn&&!game?.allowHostEnd);
     if(!game){el('sessionMode').textContent='牌桌设置';el('sessionStatus').textContent='最多 8 人 · 开局后仍可加入';render(value,false);}
     el('playWorkspace').classList.toggle('is-playing',next);document.body.classList.toggle('in-game',next);
-    if(next!==playing){playing=next;if(next){el('historyFilter').value='chat';requestAnimationFrame(()=>el('playWorkspace').scrollIntoView({block:'start',behavior:'instant'}));}else if(game)requestAnimationFrame(()=>el('resultScreen').scrollIntoView({block:'start',behavior:'instant'}));}
+    if(next!==playing){playing=next;if(next)requestAnimationFrame(()=>el('playWorkspace').scrollIntoView({block:'start',behavior:'instant'}));else if(game)requestAnimationFrame(()=>el('resultScreen').scrollIntoView({block:'start',behavior:'instant'}));}
   }
   function render(value,locked){
     data=value;const game=value.game,me=game?.players.find(p=>p.id===mySeatId),options=people();
@@ -242,7 +257,7 @@
   function raiseInput(value){const game=state(),me=game.players.find(p=>p.id===mySeatId);raiseValue=Math.max(game.currentBet+game.minRaise,Math.min(me.chips+me.currentBet,Math.floor(Number(value)||0)));const slider=document.querySelector('.raise-slider input[type=range]');if(slider)slider.value=raiseValue;}
   const viewport=()=>document.documentElement.style.setProperty('--play-height',Math.round(window.visualViewport?.height||innerHeight)+'px');
   viewport();window.addEventListener('resize',viewport);window.visualViewport?.addEventListener('resize',viewport);
-  window.RiverTable={update,layout,render,clock,event,open,canShowTo,openAvatar,openPeekSettings,savePeekSettings,setTab,targetChanged,raiseTo,raiseInput,feedback,
+  window.RiverTable={update,layout,render,clock,event,open,canShowTo,openAvatar,openPeekSettings,savePeekSettings,setTab,targetChanged,raiseTo,raiseInput,feedback,toast,
     requestPeek:()=>cmd('peekRequest',{target:Number(el('socialTarget').value),tip:Number(el('peekTip').value),handNumber:state()?.handNumber}),
     kick:()=>cmd('kick',{target:Number(el('socialTarget').value)}),setMode:mode=>cmd('deckMode',{mode}),setBlinds:mode=>cmd('blindMode',{mode}),vote:twice=>cmd('runoutVote',{twice,handNumber:state()?.handNumber}),
     stop:()=>{playing=false;data=null;activePeek='';replyPending='';hideTurnNotice();document.body.classList.remove('in-game');el('playWorkspace').classList.remove('is-playing');el('actionPanel').innerHTML='';for(const id of ['ownSeatDialog','socialDialog','avatarDialog','peekConsentDialog','peekSettingsDialog'])el(id).close();window.scrollTo({top:0});}

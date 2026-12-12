@@ -194,6 +194,7 @@
       if (selected) back.href = '/club.html?league=' + encodeURIComponent(selected);
       list.append(...data.items.map(summary));
       status.textContent = list.childElementCount ? '' : selected || date.value ? '没有符合筛选条件的收藏。' : '还没有收藏。在手牌结算或本场记录中点「收藏这手」即可保存。';
+      if (data.incomplete) status.textContent = '部分收藏暂时无法载入，请联系开服者检查服务器的文件提示。';
       offset = data.next;
       more.hidden = offset === null;
     } catch (error) {

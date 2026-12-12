@@ -79,6 +79,10 @@ body { background:radial-gradient(ellipse at 18% 5%,#20382b,var(--bg) 64%) no-re
 .chip-flight-layer { position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;border-radius:inherit; }
 .chip-flight { position:absolute;pointer-events:none;filter:drop-shadow(0 2px 2px #091e17); }
 .turn-cue { background:#182c23;border-color:var(--line); }
+.is-playing #historyCount { min-width:0;white-space:normal;line-height:1.25;word-break:keep-all; }
+.is-playing #loadEarlierBtn { flex:none;white-space:nowrap;min-height:28px;padding-inline:5px; }
+.is-playing .history-tools { flex:none;white-space:nowrap; }
+.in-game .table-feedback { inset:max(6px,env(safe-area-inset-top)) 12px auto;padding:5px 12px; }
 .turn-cue[data-active=true] { background:#283c2d;border-color:#c4a66a; }
 .is-playing .action-raise { background:var(--gold);border-color:#e4cb92;color:var(--river-accent-ink); }
 .is-playing .betting-actions button { min-height:44px;font-variant-numeric:tabular-nums; }

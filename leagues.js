@@ -83,7 +83,7 @@ class Leagues {
     const flagIds = new Set(flags.map(flag => flag.id));
     const personalMvps = new Set(ledger.filter(entry => entry.mvpUids?.includes(uid)).map(entry => entry.id));
     return { ...league, revision, format: version, teamCount: league.teamCount || 16, teamSize: league.teamSize || 8,
-      flags,
+      flags, reportsIncomplete: this.stats.unreadableCount > 0 || undefined,
       members: league.members.map(id => profile(this.accounts.byUid.get(id))),
       teams: league.teams.map(team => ({ ...team, flagId: flagIds.has(team.flagId) ? team.flagId : defaultFlagId,
         requests: team.captain === uid ? team.requests : team.requests.filter(id => id === uid) })),

@@ -42,6 +42,8 @@
   }
   const panel = (title, ...children) => el('section', { className: 'club-panel' }, el('h2', {}, title), children);
   const muted = text => el('p', { className: 'club-muted' }, text);
+  const reportWarning = incomplete => incomplete ? el('p', { role: 'status' },
+    '服务器有赛报未能载入，统计可能不完整。请联系开服者检查启动窗口中的文件提示。') : null;
   const date = stamp => new Date(stamp).toLocaleString('zh-CN', { hour12: false });
   const number = value => Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
   const signed = value => (value > 0 ? '+' : '') + number(value);
@@ -167,7 +169,7 @@
 
   async function showList() {
     if (!identity.leagues) { display(el('h1', {}, '联赛'), muted('联赛插件当前已关闭。')); return; }
-    const [{ leagues }, { reports }] = await Promise.all([request('/api/league'), request('/api/reports')]);
+    const [{ leagues }, { reports, incomplete }] = await Promise.all([request('/api/league'), request('/api/reports')]);
     const leagueNames = new Map(leagues.map(league => [league.code, league.name]));
     const history = reports.filter(report => report.leagueCode);
     const valid = history.filter(report => !report.voidReason);
@@ -208,6 +210,7 @@
         buttonLink(league.endedAt ? '查看联赛' : '进入联赛', leagueUrl(league.code), !!league.endedAt))) :
       muted('还没有参加联赛。');
     display(el('header', { className: 'club-hero club-page-hero' }, pennant(), el('h1', {}, '联赛大厅')),
+      reportWarning(incomplete),
       el('div', { className: 'club-dashboard' },
         el('section', { className: 'club-dashboard-stats', 'aria-label': '个人联赛战绩' },
           el('div', { className: 'club-dashboard-overview' },
@@ -633,7 +636,7 @@
         el('div', { className: 'club-season-actions' },
           el('a', { className: 'club-button club-secondary', href: '/hands.html?league=' + encodeURIComponent(league.code) }, '本联赛收藏'),
           invite, league.endedAt ? null : active ? enterMatchAction(active) : openMatchAction())),
-      matchPanel),
+      reportWarning(league.reportsIncomplete), matchPanel),
       el('nav', { className: 'club-league-tabs', 'aria-label': '本联赛导航' },
         leagueTabs.filter(([key]) => key !== 'management' || hasManagement)
           .map(([key, label]) => leagueTabLink(label, key, { 'data-league-tab': key }))),
@@ -685,7 +688,7 @@
   }
 
   async function showProfile() {
-    const { reports } = await request('/api/reports');
+    const { reports, incomplete } = await request('/api/reports');
     const profile = identity.profile;
     const settings = form('保存个人资料', [field('昵称', 'name', { value: profile.name, maxlength: 32 }),
       select('头像', 'avatar', RiverAvatars.items.map(item => [item.id, item.emoji + ' ' + item.name, item.id === profile.avatar]))], async values => {
@@ -707,7 +710,7 @@
         await request('/api/account/logout', {});
         location.replace('/account.html');
       }), true))),
-      panel('我的赛报', reports.length ? list(reports.map(report => row(link(report.name || '普通牌局', reportUrl(report.id)),
+      panel('我的赛报', reportWarning(incomplete), reports.length ? list(reports.map(report => row(link(report.name || '普通牌局', reportUrl(report.id)),
         el('small', {}, `${date(report.endedAt)} · ${report.hands} 手 · 净收益 ${number(report.profit)}${report.voidReason ? ' · 已作废' : ''}`)))) : muted('打完并结算一场后，就能在这里查看赛报。')));
   }
 

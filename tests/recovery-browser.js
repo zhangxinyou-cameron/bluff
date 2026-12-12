@@ -36,6 +36,9 @@ const {passwordRecord}=require('../access');
     assert.equal(await guest.locator('#actionPanel button').count(),0);checks.push('fixed dealing animation locks actions');
     const room=roomManager.games.get(code),first=room.game.players[room.game.currentPlayerIndex];assert.equal(first.id,1);
     await guest.locator('.action-call').waitFor();
+    // The local deal timer can end just before the server publishes the final deal delta.
+    // That valid state would satisfy the probe before the deliberately dropped reply is retried.
+    await guest.waitForFunction(version=>RiverSession.getDiagnostics().version>=version, room.version+Number(!!room.presentation));
     const liveSocket=roomManager.connections.get(code).get(1);
     await guest.evaluate(()=>{
       window.__activeSocket=ws;
@@ -192,7 +195,11 @@ const {passwordRecord}=require('../access');
         assert.equal(room.game.players[1].bankDebt,500);await guest.getByRole('button',{name:'关闭银行'}).click();checks.push('lost loan acknowledgement recovers without double charging');
         for(let i=0;i<130;i++)roomManager.event(room,'chat','history check '+i,{name:'test'});roomManager.publish(room);
         await guest.waitForFunction(()=>RiverSession.getDiagnostics().eventId>=130);await guest.reload();await guest.locator('#resultScreen').waitFor({state:'visible'});
-        await guest.waitForFunction(total=>RiverSession.getDiagnostics().eventId===total,room.history.length);checks.push('whole session history is restored across reload and paging');
+        await guest.waitForFunction(total=>RiverSession.getDiagnostics().eventId===total,room.history.length);
+        assert.equal(await guest.locator('#chatBox .event-chat').filter({hasText:'history check 0'}).count(),0);
+        await guest.locator('#loadEarlierBtn').click();
+        await guest.locator('#chatBox').getByText('history check 0').waitFor();
+        checks.push('reload restores recent history and older events are available on demand');
       }
       if(hand<3){
         if(hand===1){

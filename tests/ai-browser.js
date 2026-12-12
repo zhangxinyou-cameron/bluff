@@ -10,8 +10,8 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
   try{
     for(const count of[3,6,8]){
       const host=await open(null,0),code=await host.locator('#displayRoomCode').textContent(),guest=await open(code,1),humans=[host,guest];
-      while(Number(await host.locator('#maxPlayersVal').textContent())!==count){const current=Number(await host.locator('#maxPlayersVal').textContent());await host.locator('.mini-btn').filter({hasText:current<count?'+':'-'}).click();await idle(host);}
-      for(let seat=2;seat<count;seat++){await host.locator('#seats>.seat').nth(seat).click();await idle(host);}await host.locator('#startBtn').click();await host.waitForFunction(()=>!!g);const room=roomManager.games.get(code);
+      assert.equal(await host.locator('#seats>.seat').count(),8);
+      for(let seat=2;seat<count;seat++){await host.locator('#seats>.seat').nth(seat).click();await idle(host);}await host.locator('#startBtn').click();await host.waitForFunction(()=>!!g);const room=roomManager.games.get(code);assert.equal(room.game.players.length,count);
       let moves=0,aiMoves=0,raises=0;
       for(let hand=1;hand<=6;hand++){
         if(hand===6){await host.locator('#finishSessionBtn').click();await idle(host);}let steps=0,humanRaised=false;
@@ -24,7 +24,7 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
           if(actor.isAI){await host.waitForFunction(rev=>g.revision>rev,revision,{timeout:5000});aiMoves++;}
           else{
             const page=humans[actor.id];await page.waitForFunction(rev=>(isHost?g:clientGameState).revision===rev&&!!document.querySelector('#actionPanel button'),revision);
-            if(hand%3===0&&!humanRaised&&await page.locator('.action-raise').count()){await page.locator('.action-raise').click();await page.locator('.action-confirm').click();humanRaised=true;raises++;}
+            if(hand%3===0&&!humanRaised&&await page.locator('.action-raise').count()){await page.locator('.action-raise').click();await page.locator('.action-confirm').click();if(await page.locator('#allinDialog[open]').count())await page.locator('#allinConfirm').click();humanRaised=true;raises++;}
             else await page.locator(await page.locator('.action-check').count()?'.action-check':'.action-call').click();
             await host.waitForFunction(rev=>g.revision>rev,revision);await idle(page);
           }
@@ -32,7 +32,7 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
           for(const page of humans){const serialized=await page.evaluate(()=>JSON.stringify(isHost?g:clientGameState));assert.ok(!serialized.includes('"metrics"')&&!serialized.includes('"equity"')&&!serialized.includes('semi_bluff'));}
         }
         const phase=room.game.phase;for(const page of humans)await page.locator(phase==='tournament_over'?'.final-ranking':'#resultScreen').waitFor({state:'visible'});roomManager.check(room);
-        if(hand<6){for(let id=0;id<2;id++)if(room.game.players.find(p=>p.id===id).chips<1000){const page=humans[id];await page.locator('#bankBtn').click();await page.locator('#bankAmount').fill('2000');await page.locator('#bankBorrowBtn').click();await idle(page);await page.getByRole('button',{name:'关闭银行'}).click();}
+        if(hand<6){for(let id=0;id<2;id++)if(room.game.players.find(p=>p.id===id).chips<1000){const page=humans[id];if(room.game.players.find(p=>p.id===id).chips===0)await page.locator('#bankDialog[open]').waitFor();else await page.locator('#bankBtn').click();await page.locator('#bankAmount').fill('2000');await page.locator('#bankBorrowBtn').click();await idle(page);await page.getByRole('button',{name:'关闭银行'}).click();}
           for(const page of humans){await page.locator('#nextHandBtn').click();await idle(page);}await host.waitForFunction(n=>g.handNumber===n,hand+1);
         }
       }

@@ -244,6 +244,40 @@ test('duplicate command does not repeat a loan; history is paged and contains pu
   for(let i=0;i<80;i++)f.manager.event(f.room,'chat','message '+i,{name:'P1'});
   f.manager.handle(f.sockets[1],{type:'history',afterEvent:0});const page=f.sockets[1].messages.at(-1);assert.equal(page.events.length,25);assert.equal(page.hasMore,true);assert.ok(!JSON.stringify(page).includes('holeCards'));f.manager.check(f.room);
 });
+test('recent history stays at the live cursor across long gaps and private archive pagination',t=>{
+  const f=fixture(t),{manager,room}=f;
+  const addChats=count=>{for(let i=0;i<count;i++)manager.event(room,'chat','chat '+i,{name:'test'});};
+  const handId='viewer-only';
+  room.collectableHands=new Map([[handId,{viewers:new Map([['owner',{}]])}]]);
+  const result=manager.event(room,'result','first hand',{handId});
+  const phrase=manager.event(room,'phrase','hello',{name:'test'});
+  addChats(2500);
+  const ws=f.join({recentHistory:true,snapshotFormat:2});
+  const latest=f.latest(ws);
+  assert.equal(latest.events.length,100);
+  assert.equal(latest.events.at(-1).id,room.history.length);
+  assert.equal(latest.hasMore,false);
+  assert.equal(latest.historyStarts.chat,phrase.id);
+  const before=latest.events[0].id;
+  const game=manager.earlierEvents(room,ws.uid,before,'game');
+  assert.equal(game.at(-1).id,result.id);
+  assert.equal('handId' in game.at(-1),false);
+  assert.equal(manager.earlierEvents(room,'owner',before,'game').at(-1).handId,handId);
+  assert.deepEqual(manager.earlierEvents(room,'owner',phrase.id+1,'chat'),[phrase]);
+  const earlier=manager.earlierEvents(room,ws.uid,before,'all');
+  assert.equal(earlier.length,100);
+  assert.equal(earlier.at(-1).id,before-1);
+  manager.handle(ws,{type:'history',afterEvent:0});
+  assert.equal(ws.eventCursor,room.history.length);
+  addChats(1);
+  manager.publish(room);
+  assert.deepEqual(ws.messages.at(-1).changes.events,[room.history.at(-1)]);
+  addChats(151);
+  manager.handle(ws,{type:'sync',afterEvent:latest.lastEventId});
+  assert.deepEqual(f.latest(ws).events,room.history.slice(-100));
+  manager.handle(ws,{type:'sync',afterEvent:room.history.length});
+  assert.deepEqual(f.latest(ws).events,[]);
+});
 test('street changes clear every action marker including the closing actor, while history retains all actions',t=>{
   const f=fixture(t,4);f.room.settings.blindMode='standard';f.room.settings.allowBuyIn=true;f.start();const g=f.room.game;
   // Keep one folded player to check skipped seats are cleared as well.

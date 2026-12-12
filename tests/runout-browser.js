@@ -12,7 +12,7 @@ const {server,wss,access,roomManager}=require('../server'),{passwordRecord}=requ
     if(code){await p.waitForFunction(()=>wsConnected&&mySeatId>0);await p.locator('#readyBtn').click();await idle(p);}else{await p.locator('#createBtn').click();await p.locator('#waitTip').filter({hasText:'房间已创建'}).waitFor();for(const [id,v]of [['allowBuyInSel','yes'],['deckModeSel','standard'],['blindModeSel','standard']]){await p.locator('#'+id).selectOption(v);await idle(p);}}return p;}
   let host,pages,room;
   function received(page,hand){
-    const events=traces.get(page).flatMap(message=>message.events||[]).filter(event=>event.hand===hand);
+    const events=traces.get(page).flatMap(message=>message.events||message.changes?.events||[]).filter(event=>event.hand===hand);
     return [...new Map(events.map(event=>[event.id,event])).values()];
   }
   async function act(action){const g=room.game,actor=pages[g.players[g.currentPlayerIndex].id],rev=g.revision;await actor.locator('.action-'+action).waitFor();await actor.locator('.action-'+action).click();if(action==='allin')await actor.locator('#allinConfirm').click();await idle(actor);await host.waitForFunction(rev=>g.revision>rev,rev);}

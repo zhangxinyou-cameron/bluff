@@ -5,6 +5,7 @@ const os = require('os');
 const { once } = require('node:events');
 const { gzip } = require('node:zlib');
 const { promisify } = require('node:util');
+const { setImmediate: yieldToTable } = require('node:timers/promises');
 const { createHash } = require('node:crypto');
 const { WebSocketServer } = require('ws');
 const { AccessControl, promptStartupPassword } = require('./access');
@@ -173,6 +174,45 @@ async function serveAsset(req, res, filePath) {
   });
 }
 
+const historyTime = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+
+async function serveHistory(req, res) {
+  if (req.method !== 'GET') return json(res, { message: '请求方式无效' }, 405);
+  const gateKey = access.token(req);
+  const session = accounts?.session(req, gateKey);
+  if (accounts && !session) return json(res, { message: '请先登录个人账号' }, 401);
+  const query = new URL(req.url, 'http://localhost').searchParams;
+  const code = query.get('room');
+  const room = roomManager.games.get(code);
+  // A room number alone is not a ticket. Require a live seat in this same login session.
+  const seat = [...(rooms.get(code)?.values() || [])].find(ws => ws.readyState === 1 &&
+    !ws.superseded && !ws.accountRevoked && ws.accessKey === gateKey && ws.accountToken === session?.token);
+  if (!room || !seat) return json(res, { message: '请先重新连接牌桌' }, 403);
+  if (query.get('export') !== '1') {
+    const before = Number(query.get('before')), filter = query.get('filter');
+    if (!Number.isSafeInteger(before) || before < 1 || before > room.history.length + 1 ||
+        !['chat', 'game', 'all'].includes(filter)) return json(res, { message: '记录范围无效' }, 400);
+    return json(res, { events: roomManager.earlierEvents(room, seat.uid, before, filter) });
+  }
+  // Only the append-only public log is exportable. Freeze its end before yielding to gameplay.
+  roomManager.revealRunoutHistory(room);
+  const count = room.history.length, lines = [];
+  for (let i = 0; i < count; i++) {
+    if (i && i % 256 === 0) {
+      await yieldToTable();
+      if (res.destroyed) return;
+    }
+    const { time, hand, kind, name, text } = room.history[i];
+    const speaker = kind === 'chat' || kind === 'phrase' ? name + '：' : '';
+    lines.push(`${historyTime.format(time)} 第${hand}手 ${speaker}${text}`.replace(/[\r\n]+/g, ' '));
+  }
+  const body = Buffer.from(lines.join('\n'));
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store',
+    'Content-Length': body.length, 'X-History-Bytes': body.length, 'X-History-Count': count });
+  res.end(body);
+}
+
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
@@ -185,6 +225,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   try {
+    if (req.url.split('?')[0] === '/api/room-history') return await serveHistory(req, res);
     if(accounts&&await identityHttp(req,res,access,accounts,stats,leagues,roomManager,revokeAccounts,collections))return;
   } catch(error) {
     if(!error.status)console.error('Account or league request:',error.message);

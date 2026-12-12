@@ -26,7 +26,7 @@ const {server,wss,access,roomManager}=require('../server'),{passwordRecord}=requ
     const unlimited=await table('无限','');await finish(unlimited);await unlimited.guest.locator('#bankBtn').click();await transact(unlimited,'borrow',25000);assert.equal(unlimited.room.game.players[1].bankDebt,25000);
     const threshold=await table('500','600','2100');
     await threshold.guest.locator('#winRateText').filter({hasText:/\d+%/}).waitFor();
-    await finish(threshold);await threshold.guest.locator('#bankBtn').click();
+    await finish(threshold);await threshold.guest.locator('#bankDialog[open]').waitFor();
     await threshold.guest.locator('#bankLimits').filter({hasText:'筹码须低于 2100'}).waitFor();
     const balance=threshold.room.game.players[1].chips;
     await transact(threshold,'borrow',2100-balance);

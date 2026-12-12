@@ -1,6 +1,6 @@
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { readRecords, writeRecord, deleteRecord } = require('./local-store');
+const { RecordArchive } = require('./local-store');
 const { error } = require('./accounts');
 
 const HAND_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -55,23 +55,32 @@ function setShownCards(room, player) {
   if (row) row.cards = player.showFolded ? copyCards(player.holeCards) : [];
 }
 
+function validHand(row) {
+  return HAND_ID.test(row.id) && typeof row.room === 'string' && Number.isInteger(row.number) &&
+    Number.isInteger(row.endedAt) && Number.isFinite(new Date(row.endedAt).getTime()) && Array.isArray(row.winners) &&
+    Array.isArray(row.ownCards) && Array.isArray(row.boards) && row.boards.every(Array.isArray) &&
+    Array.isArray(row.players) && row.players.every(player => Array.isArray(player?.cards)) &&
+    Array.isArray(row.pots) && row.pots.every(pot => Array.isArray(pot?.awards)) &&
+    Array.isArray(row.streets?.pre_flop) && Object.values(row.streets).every(Array.isArray);
+}
+
 class HandCollections {
   constructor(root) {
     this.root = path.join(root, 'hand-collections');
     this.accounts = new Map();
   }
 
-  records(uid) {
+  archive(uid) {
     if (!this.accounts.has(uid)) {
-      const records = readRecords(path.join(this.root, uid));
-      this.accounts.set(uid, new Map(records.map(row => [row.id, row])));
+      this.accounts.set(uid, new RecordArchive(path.join(this.root, uid), validHand));
     }
     return this.accounts.get(uid);
   }
 
   list(uid, query) {
     const room = query.get('room');
-    const records = [...this.records(uid).values()];
+    const archive = this.archive(uid);
+    const records = [...archive.records.values()];
     if (room) return { ids: records.filter(row => row.room === room).map(row => row.id) };
     const league = query.get('league');
     const start = Number(query.get('start') || 0);
@@ -84,22 +93,22 @@ class HandCollections {
       variant: row.variant, pot: row.pot, winners: row.winners, note: row.note,
     }));
     const leagues = [...new Map(records.filter(row => row.leagueCode).map(row => [row.leagueCode, row.leagueName || row.leagueCode]))];
-    return { items, leagues, next: offset + items.length < filtered.length ? offset + PAGE_SIZE : null };
+    return { items, leagues, next: offset + items.length < filtered.length ? offset + PAGE_SIZE : null,
+      ...(archive.unreadable.size ? { incomplete: true } : {}) };
   }
 
   save(uid, id, room) {
-    const records = this.records(uid);
-    if (records.has(id)) return;
+    const archive = this.archive(uid);
+    if (archive.records.has(id)) return;
     const hand = room?.collectableHands?.get(id);
     const viewer = hand?.viewers.get(uid);
     if (!viewer || Date.now() < hand.availableAt) throw error(404, '这手暂不可收藏，或原牌桌已关闭');
     const record = structuredClone({ ...hand.data, ownSeat: viewer.seat, ownCards: viewer.cards, note: '' });
-    writeRecord(path.join(this.root, uid), id, record);
-    records.set(id, record);
+    archive.save(record);
   }
 
   detail(uid, id) {
-    const record = this.records(uid).get(id);
+    const record = this.archive(uid).records.get(id);
     if (!record) throw error(404, '收藏不存在');
     return record;
   }
@@ -107,15 +116,13 @@ class HandCollections {
   note(uid, id, note) {
     if (typeof note !== 'string' || note.length > 160) throw error(400, '备注最多 160 个字');
     const record = { ...this.detail(uid, id), note: note.trim() };
-    writeRecord(path.join(this.root, uid), id, record);
-    this.records(uid).set(id, record);
+    this.archive(uid).save(record);
     return record.note;
   }
 
   delete(uid, id) {
-    if (!this.records(uid).has(id)) return;
-    deleteRecord(path.join(this.root, uid), id);
-    this.records(uid).delete(id);
+    const archive = this.archive(uid);
+    if (archive.records.has(id)) archive.delete(id);
   }
 }
 

@@ -35,11 +35,11 @@ const {passwordRecord}=require('../access');
     await page.locator(kind==='borrow'?'#bankBorrowBtn':'#bankRepayBtn').click();
     await page.waitForFunction(version=>!bankPending&&(isHost?g:clientGameState).players.find(p=>p.id===mySeatId).bankVersion===version,account.bankVersion+1);
     await page.locator('#bankStatus').filter({hasText:'操作成功'}).waitFor();
+    await awaitAccounts(pages,before.bankSequence+1);
     const after=await snapshot(host),updated=after.players.find(p=>p.id===id);
     assert.equal(updated.chips-updated.bankDebt,account.chips-account.bankDebt);
     assert.equal(after.nextHandReady.includes(id),false);
     assert.equal(await page.locator('.player-result-row').nth(id).locator('.pr-net').textContent(),handNet,'Bank transactions are not shown as hand winnings');
-    await awaitAccounts(pages,after.bankSequence);
     for(const p of pages){const state=await snapshot(p);assert.deepEqual(state.players.map(p=>[p.chips,p.bankDebt,p.bankVersion]),after.players.map(p=>[p.chips,p.bankDebt,p.bankVersion]));}
     await page.getByRole('button',{name:'关闭银行'}).click();balanced(after,pages.length);
   }
@@ -47,8 +47,8 @@ const {passwordRecord}=require('../access');
     for(const count of[2,3,6]){
       const host=await open(null,0),room=await host.locator('#displayRoomCode').textContent(),pages=[host];
       for(let id=1;id<count;id++)pages.push(await open(room,id));
-      for(const page of pages){await page.locator('#waitRuleSummary').filter({hasText:'银行买入场'}).waitFor();}
-      await host.locator('#startBtn').click();
+      for(const page of pages){await page.locator('#waitRuleSummary').filter({hasText:'允许贷款买入'}).waitFor();}
+      await host.locator('#startBtn').click();await host.waitForFunction(()=>!!g);
       const guest=pages[1];
       await guest.locator('#bankBtn').click();assert.equal(await guest.locator('#bankBorrowBtn').isDisabled(),true);
       await guest.locator('#bankStatus').filter({hasText:'本手进行中'}).waitFor();await guest.getByRole('button',{name:'关闭银行'}).click();
@@ -56,7 +56,7 @@ const {passwordRecord}=require('../access');
       assert.equal((await snapshot(host)).endRequested,false);
       let totalActions=0,transactions=0,brokeSeen=false;
       for(let hand=1;hand<=6;hand++){
-        if(hand===6&&count>2){await host.locator('#finishSessionBtn').click();assert.equal((await snapshot(host)).endRequested,true);assert.notEqual((await snapshot(host)).phase,'tournament_over');}
+        if(hand===6&&count>2){await host.locator('#finishSessionBtn').click();await host.waitForFunction(()=>g.endRequested);assert.equal((await snapshot(host)).endRequested,true);assert.notEqual((await snapshot(host)).phase,'tournament_over');}
         let actions=0;
         while(true){
           const state=await snapshot(host);if(['hand_over','tournament_over'].includes(state.phase))break;
@@ -70,12 +70,18 @@ const {passwordRecord}=require('../access');
           await host.waitForFunction(revision=>g.revision>revision,state.revision);
         }
         totalActions+=actions;
+        const phase=(await snapshot(host)).phase;
+        for(const page of pages)await page.locator(phase==='tournament_over'?'.final-ranking':'#resultScreen').waitFor({state:'visible'});
         const state=await snapshot(host);balanced(state,count);brokeSeen||=state.players.some(p=>p.chips===0);
-        for(const page of pages)await page.locator(state.phase==='tournament_over'?'.final-ranking':'#resultScreen').waitFor({state:'visible'});
         if(state.phase==='tournament_over')break;
         assert.equal(state.phase,'hand_over','no bankruptcy auto-finish');
         for(let id=0;id<count;id++){
-          await pages[id].locator('#nextHandBtn').click();assert.equal((await snapshot(host)).handNumber,hand);
+          if(state.players[id].chips===0){
+            await pages[id].locator('#bankDialog[open]').waitFor();
+            await pages[id].locator('#bankBuyInPrompt').filter({hasText:'筹码已用完'}).waitFor();
+            await pages[id].getByRole('button',{name:'关闭银行'}).click();
+          }
+          await pages[id].locator('#nextHandBtn').click();await host.waitForFunction(id=>g.nextHandReady.includes(id),id);assert.equal((await snapshot(host)).handNumber,hand);
           await transact(pages[id],host,pages,'borrow',id===0&&hand===3?100000:2000+hand*100);transactions++;
           await transact(pages[id],host,pages,'repay',50);transactions++;
         }
@@ -92,10 +98,10 @@ const {passwordRecord}=require('../access');
           const before=await snapshot(host),attacker=before.players[1];
           await guest.evaluate(current=>ws.send(JSON.stringify({type:'bank',seatId:0,kind:'borrow',amount:77,handNumber:current.handNumber,bankVersion:current.players[1].bankVersion,requestId:'forged-seat-'+Date.now(),commandSeq:current.players[1].commandSeq+1})),before);
           await guest.waitForFunction(version=>clientGameState.players[1].bankVersion===version,attacker.bankVersion+1);
-          const after=await snapshot(host);assert.equal(after.players[0].bankDebt,before.players[0].bankDebt);assert.equal(after.players[1].bankDebt,attacker.bankDebt+77);
+          await awaitAccounts(pages,before.bankSequence+1);const after=await snapshot(host);assert.equal(after.players[0].bankDebt,before.players[0].bankDebt);assert.equal(after.players[1].bankDebt,attacker.bankDebt+77);
           await awaitAccounts(pages,after.bankSequence);transactions++;
         }
-        if(hand===6){await host.locator('#finishSessionBtn').click();break;}
+        if(hand===6){await host.locator('#finishSessionBtn').click();await host.waitForFunction(()=>g.phase==='tournament_over');break;}
         for(const page of pages)await page.locator('#nextHandBtn').click();
         await host.waitForFunction(number=>g.handNumber===number,hand+1);
       }

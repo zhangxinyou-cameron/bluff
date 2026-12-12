@@ -12,6 +12,13 @@ const STREET_NAME={3:'翻牌',4:'转牌',5:'河牌'};
 const cardText=cards=>cards.map(c=>'♠♥♣♦'[c.suit]+({11:'J',12:'Q',13:'K',14:'A'}[c.rank]||c.rank)).join(' ');
 const RULE_DEFAULTS={buyInThreshold:null,loanPerHandLimit:null,loanTotalLimit:null,runoutDelayMs:3000};
 const TABLE_LIMIT=8;
+const HISTORY_PAGE=100;
+const eventFilter=event=>event.kind==='chat'||event.kind==='phrase'?'chat':'game';
+function historyForViewer(room,uid,event){
+  if(!event.handId||room.collectableHands?.get(event.handId)?.viewers.has(uid))return event;
+  const {handId,...publicEvent}=event;
+  return publicEvent;
+}
 const send=(ws,data)=>{if(ws?.readyState===1)ws.send(JSON.stringify(data));};
 const hash=token=>crypto.createHash('sha256').update(token).digest('hex');
 
@@ -23,6 +30,7 @@ class RoomManager {
   configureTimings(values){Object.assign(this.timing,values);if(Object.hasOwn(values,'runout'))this.runoutTimingOverride=values.runout;}
   event(room,kind,text,extra={}){
     const event={id:room.history.length+1,kind,text,time:Date.now(),hand:room.game?.handNumber||0,phase:room.game?.phase||'waiting',...extra};
+    (room.historyStarts??={})[eventFilter(event)]??=event.id;
     room.history.push(event);return event;
   }
   createRoom(code,leagueMatch){
@@ -115,6 +123,7 @@ class RoomManager {
     if(typeof data.clientId==='string'&&/^[a-zA-Z0-9-]{16,100}$/.test(data.clientId))person.clientId=data.clientId;
     ws.roomCode=code;ws.seatId=person.id;ws.playerName=person.name;ws.eventCursor=Number.isSafeInteger(data.afterEvent)?Math.max(0,data.afterEvent):0;
     ws.acceptsDelta=data.snapshotFormat===2;ws.sentSnapshot=null;
+    ws.recentHistory=data.recentHistory===true;
     this.connections.get(code).set(person.id,ws);
     this.addGameSeat(room,person);
     const p=room.game?.players.find(p=>p.id===person.id);
@@ -154,9 +163,13 @@ class RoomManager {
     const now=Date.now();
     this.revealRunoutHistory(room,now);
     const presentation=room.presentation?.timeline&&now>=room.blockedUntil?null:room.presentation;
-    const cursor=ws.eventCursor||0;
-    const events=this.historyEvents(room,ws.uid,cursor);
+    // A long absence only needs the current window. Scrolling never rewinds this cursor.
+    const cursor=ws.eventCursor<=room.history.length?ws.eventCursor:0;
+    const events=ws.recentHistory
+      ?this.historyEvents(room,ws.uid,Math.max(cursor,room.history.length-HISTORY_PAGE),HISTORY_PAGE)
+      :this.historyEvents(room,ws.uid,cursor);
     if(events.length)ws.eventCursor=events.at(-1).id;
+    const hand=room.latestCollectableHand;
     const state={type:'snapshot',version:room.version,serverTime:now,roomCode:room.code,seatId:ws.seatId,isHost:ws.seatId===0,
       commandSeq:room.people.get(ws.seatId)?.commandSeq||0,settings:room.settings,maxPlayers:room.maxPlayers,aiSlots:room.aiSlots,
       seats:Array.from({length:room.game?TABLE_LIMIT:Math.max(...room.people.keys())+1},(_,id)=>{const p=room.people.get(id);return p&&!p.retired?{id:'player-'+id,name:p.name,avatar:p.avatar,isHost:id===0,ready:p.ready,connected:p.connected}:null;}),
@@ -165,6 +178,8 @@ class RoomManager {
       waiting:room.game?null:this.waitingStatus(room),
       reconnectingPlayers:room.game?.phase==='hand_over'?this.waitingForReconnect(room,now).map(person=>person.name):[],
       reportId:room.reportId,reportPending:!!room.reportError,
+      historyStarts:ws.recentHistory?room.historyStarts:undefined,
+      currentHandId:ws.recentHistory&&hand&&hand.data.number===room.game?.handNumber&&hand.viewers.has(ws.uid)?hand.data.id:null,
       events,hasMore:ws.eventCursor<room.history.length,lastEventId:room.history.length,...this.extraSnapshot(room,ws.seatId)};
     const full=JSON.stringify(state);
     if(!ws.acceptsDelta){ws.send(full);return;}
@@ -190,14 +205,24 @@ class RoomManager {
       this.publish(room);
     }
   }
-  historyEvents(room,uid,cursor){
-    return room.history.slice(cursor,cursor+25).map(event=>{
-      if(!event.handId||room.collectableHands.get(event.handId)?.viewers.has(uid))return event;
-      const {handId,...publicEvent}=event;
-      return publicEvent;
-    });
+  historyEvents(room,uid,cursor,limit=25){
+    return room.history.slice(cursor,cursor+limit).map(event=>historyForViewer(room,uid,event));
   }
-  history(room,ws,after){this.revealRunoutHistory(room);const events=this.historyEvents(room,ws.uid,Math.max(0,Number(after)||0));if(events.length)ws.eventCursor=events.at(-1).id;send(ws,{type:'history',events,hasMore:ws.eventCursor<room.history.length,lastEventId:room.history.length});}
+  earlierEvents(room,uid,before,filter){
+    const events=[];
+    for(let i=before-2;i>=0&&events.length<HISTORY_PAGE;i--){
+      const event=room.history[i];
+      if(filter==='all'||eventFilter(event)===filter)events.push(historyForViewer(room,uid,event));
+    }
+    return events.reverse();
+  }
+  history(room,ws,after){
+    this.revealRunoutHistory(room);
+    const events=this.historyEvents(room,ws.uid,Math.max(0,Number(after)||0));
+    const end=events.at(-1)?.id??room.history.length;
+    if(!ws.recentHistory&&events.length)ws.eventCursor=end;
+    send(ws,{type:'history',events,hasMore:end<room.history.length,lastEventId:room.history.length});
+  }
   ack(room,ws,data,result,published=false){
     send(ws,{type:'ack',requestId:data.requestId,commandSeq:data.commandSeq,command:data.type,...result});
     if(!published)this.snapshot(room,ws);

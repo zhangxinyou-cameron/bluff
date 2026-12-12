@@ -280,10 +280,15 @@
   </div>
 
   <section id="activityPanel" class="activity-panel" hidden aria-label="本场聊天和牌局记录">
-    <div class="activity-header"><span id="historyCount">本场记录</span><div class="history-tools"><select id="historyFilter" class="mini-select" aria-label="记录类型"><option value="all">全部记录</option><option value="game">牌局记录</option><option value="chat">聊天</option></select><button id="exportHistoryBtn" class="sound-button">导出</button></div></div>
-    <button id="loadEarlierBtn" class="sound-button" hidden>加载更早记录</button>
+    <div class="activity-header">
+      <span id="historyCount">本场记录</span>
+      <button id="loadEarlierBtn" class="sound-button" aria-label="加载更早记录" hidden>更早记录</button>
+      <div class="history-tools">
+        <select id="historyFilter" class="mini-select" aria-label="记录类型"><option value="all">全部记录</option><option value="game">牌局记录</option><option value="chat">聊天</option></select>
+        <button id="exportHistoryBtn" class="sound-button" title="导出本场全部已公开记录">导出</button>
+      </div>
+    </div>
     <div class="chat-box" id="chatBox"></div>
-    <p class="favorite-status" data-favorite-status role="status" hidden></p>
     <div class="chat-quick" id="chatQuick"></div><button class="sound-button pack-open" id="phraseOpenBtn" onclick="RiverTable.open()">语言包 · 表情互动</button>
     <div class="chat-input-row">
       <input class="chat-input" id="chatInput" placeholder="说点什么..." onkeydown="if(event.key==='Enter')sendChat()"/>

@@ -8,15 +8,18 @@
   let entry=null,lastSnapshot=null,lastVersion=-1,clockOffset=0,lastReceived=0,lastPing=0,retry=0,reconnectTimer=null,watchdog=null,renderTimer=null;
   const PING_INTERVAL=3000, SYNC_TIMEOUT=3500, RESUME_TIMEOUT=1200, LIVENESS_TIMEOUT=10000;
   let connectionProbe=null,replacement=null,expectedVersion=-1,lastDeadlineProbe=0;
-  let intentional=false,stopped=false,sequence=0,eventId=0,paintKey='',animationKey='',pending=null,historyLimit=100;
-  const events=[],seen=new Set(),storageKey='river_room_resume_v2';
+  let intentional=false,stopped=false,sequence=0,eventId=0,paintKey='',animationKey='',pending=null;
+  const storageKey='river_room_resume_v2';
+  const newHistory=()=>Object.fromEntries(['all','game','chat'].map(key=>[key,{items:[],limit:100,loading:false}]));
+  let historyViews=newHistory();
   const registryKey='river_saved_seats_v3';
   const readRegistry=()=>{try{return JSON.parse(localStorage.getItem(registryKey)||'{}');}catch(_){return{};}};
   const clientId=(()=>{try{let id=localStorage.getItem('river_client_id');if(!id){id=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);localStorage.setItem('river_client_id',id);}return id;}catch(_){return '';}})();
   let rendering=false,renderErrors=0,betNoticeTimer=null,renderVersion=0;
   let lastBankPrompt=null,autoBankHand=null,decisionTarget=null;
   const decisionDialogs={fold:'foldDialog',allin:'allinDialog'};
-  let warningUntil=0,historyPaintKey='';
+  let warningUntil=0,historyPaintKey='',historyContext='';
+  const eventClock=new Intl.DateTimeFormat('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
   let favorites=null;
   const now=()=>Date.now()+clockOffset;
   // Keep the result screen locked until a server snapshot carries the settled runout.
@@ -96,9 +99,72 @@
     if(type==='action'||type==='raise')actionPending=true;
     raw(payload);paint(true);return true;
   }
-  function addEvents(items){
-    for(const event of items||[])if(!seen.has(event.id)){seen.add(event.id);events.push(event);eventId=Math.max(eventId,event.id);window.RiverTable?.event(event);}
-    events.sort((a,b)=>a.id-b.id);renderHistory();
+  function addEvents(items=[],live=false){
+    // eventId tracks live delivery only. Do not splice two windows across a long reconnect gap.
+    if(items.length&&items[0].id>eventId+1)historyViews=newHistory();
+    for(const event of items){
+      if(event.id<=eventId)continue;
+      eventId=event.id;
+      historyViews.all.items.push(event);
+      historyViews[['chat','phrase'].includes(event.kind)?'chat':'game'].items.push(event);
+      if(live&&(event.kind==='phrase'||event.kind==='gift'))window.RiverTable?.event(event);
+    }
+    for(const view of Object.values(historyViews)){
+      if(!view.loading&&view.items.length>view.limit)view.items.splice(0,view.items.length-view.limit);
+    }
+    renderHistory();
+  }
+  async function requestHistory(room,query){
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),30000);
+    try{
+      const params=new URLSearchParams({room,...query});
+      const response=await fetch('/api/room-history?'+params,{signal:controller.signal,cache:'no-store'});
+      if(!response.ok)throw new Error('History unavailable');
+      if(!query.export)return (await response.json()).events;
+      const blob=await response.blob();
+      if(!blob.size||blob.size!==Number(response.headers.get('X-History-Bytes')))throw new Error('Incomplete history');
+      return blob;
+    }finally{clearTimeout(timer);}
+  }
+  async function loadEarlier(){
+    const filter=node('historyFilter').value,view=historyViews[filter];
+    if(view.loading)return;
+    const before=view.items[0]?.id??eventId+1;
+    view.loading=true;
+    renderHistory();
+    try{
+      const earlier=await requestHistory(roomCode,{filter,before});
+      if(view!==historyViews[filter])return;
+      view.items.unshift(...earlier);
+      view.limit=Math.max(view.limit,view.items.length);
+      if(node('historyFilter').value===filter)renderHistory(true);
+    }catch(_){
+      if(view===historyViews[filter])window.RiverTable.toast('加载更早记录失败，请重试',false);
+    }finally{
+      view.loading=false;
+      if(view===historyViews[filter])renderHistory();
+    }
+  }
+  async function exportHistory(){
+    const button=node('exportHistoryBtn'),room=roomCode;
+    if(button.disabled)return;
+    button.disabled=true;
+    button.textContent='导出中';
+    try{
+      const blob=await requestHistory(room,{export:1});
+      if(room!==entry?.roomCode||stopped)return;
+      const url=URL.createObjectURL(blob),link=document.createElement('a');
+      link.href=url;
+      link.download=`牌局-${room}-记录.txt`;
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(_){
+      if(room===entry?.roomCode)window.RiverTable.toast('未能取得完整记录，请确认牌桌已连接后重试',false);
+    }finally{
+      button.disabled=false;
+      button.textContent='导出';
+    }
   }
   function favoriteButtons(){
     if(!identity?.profile||!roomCode)return;
@@ -132,37 +198,62 @@
     if(!winner)return;
     let row=winner.parentElement.querySelector('.result-favorite');
     const settled=['hand_over','tournament_over'].includes(state?.phase)&&presentationRemaining(lastSnapshot)<=0;
-    const hand=settled&&events.findLast(event=>event.kind==='result'&&event.hand===state.handNumber&&event.handId);
-    if(!hand){row?.remove();return;}
+    const handId=settled&&lastSnapshot.currentHandId;
+    if(!handId){row?.remove();return;}
     if(!row){
       row=document.createElement('div');
       row.className='result-favorite';
       row.innerHTML='<button class="sound-button favorite-button" type="button">☆ 收藏这手</button><span class="favorite-status" data-favorite-status role="status" hidden></span>';
       winner.after(row);
     }
-    row.dataset.resultFavorite=hand.handId;
-    row.firstElementChild.dataset.favoriteHand=hand.handId;
+    row.dataset.resultFavorite=handId;
+    row.firstElementChild.dataset.favoriteHand=handId;
     favoriteButtons();
   }
-  function renderHistory(){
+  function renderHistory(prepended=false){
     const box=node('chatBox'),filter=node('historyFilter').value||'all';
-    const presenting=lastSnapshot?.presentation&&presentationRemaining(lastSnapshot)>0;
-    const blocked=lastSnapshot&&presentationRemaining(lastSnapshot)>0;
-    const key=`${roomCode}-${events.length}-${eventId}-${filter}-${historyLimit}-${blocked?lastSnapshot.game?.handNumber:'shown'}`;
+    const {items,loading}=historyViews[filter],button=node('loadEarlierBtn');
+    const first=filter==='all'?1:lastSnapshot?.historyStarts?.[filter];
+    const hidden=!first||first>=(items[0]?.id??eventId+1);
+    if(button.hidden!==hidden)button.hidden=hidden;
+    if(button.disabled!==loading){
+      button.disabled=loading;
+      button.textContent=loading?'加载中…':'更早记录';
+    }
+    const count=`本场 ${eventId} 条记录`;
+    if(node('historyCount').textContent!==count)node('historyCount').textContent=count;
+    // Ordinary action pacing never changes record visibility. Keep the older rows intact.
+    const blocked=filter!=='chat'&&(lastSnapshot?.presentation||lastSnapshot?.currentHandId)&&presentationRemaining(lastSnapshot)>0;
+    const presenting=blocked&&lastSnapshot.presentation;
+    const context=`${roomCode}-${filter}-${blocked?lastSnapshot.game?.handNumber:'shown'}`;
+    const key=`${context}-${items.length}-${items.at(-1)?.id}`;
     if(key===historyPaintKey)return;
     historyPaintKey=key;
-    const filtered=events.filter(event=>!(presenting&&event.hand===lastSnapshot.game?.handNumber&&!event.runout&&['street','payout','result'].includes(event.kind))&&(filter==='all'||(filter==='chat'?['chat','phrase'].includes(event.kind):!['chat','phrase'].includes(event.kind))));
-    const nearBottom=(box.scrollHeight||0)-(box.scrollTop||0)-(box.clientHeight||0)<70;
-    box.innerHTML=filtered.slice(-historyLimit).map(event=>{
-      const time=new Date(event.time).toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    const filtered=presenting?items.filter(event=>!(event.hand===lastSnapshot.game?.handNumber&&!event.runout&&['street','payout','result'].includes(event.kind))):items;
+    const oldHeight=box.scrollHeight,nearBottom=oldHeight-box.scrollTop-box.clientHeight<70;
+    const row=event=>{
+      const time=eventClock.format(event.time);
       const favorite=identity?.profile&&event.kind==='result'&&event.handId&&
         !(event.hand===lastSnapshot?.game?.handNumber&&blocked)
         ?` <button class="sound-button favorite-button" data-favorite-hand="${escapeHtml(event.handId)}" type="button">☆ 收藏这手</button>`:'';
-      return `<div class="history-event event-${escapeHtml(event.kind)}"><span class="history-meta">${time} · ${event.hand?'第 '+event.hand+' 手':'等待室'}</span><span>${['chat','phrase'].includes(event.kind)?`<b>${escapeHtml(event.name)}：</b>`:''}${escapeHtml(event.text)}${favorite}</span></div>`;
-    }).join('');
-    node('loadEarlierBtn').hidden=filtered.length<=historyLimit;
-    node('historyCount').textContent=`本场 ${events.length} 条记录`;
-    if(nearBottom)box.scrollTop=box.scrollHeight;
+      return `<div data-event="${event.id}" class="history-event event-${escapeHtml(event.kind)}"><span class="history-meta">${time} · ${event.hand?'第 '+event.hand+' 手':'等待室'}</span><span>${['chat','phrase'].includes(event.kind)?`<b>${escapeHtml(event.name)}：</b>`:''}${escapeHtml(event.text)}${favorite}</span></div>`;
+    };
+    // Preserve existing rows and scroll anchors on live updates, even after browsing many pages.
+    const lastId=Number(box.lastElementChild?.dataset.event);
+    if(historyContext===context&&!presenting&&lastId>=filtered[0]?.id){
+      if(prepended){
+        const start=Number(box.firstElementChild.dataset.event);
+        box.insertAdjacentHTML('afterbegin',filtered.filter(item=>item.id<start).map(row).join(''));
+      }else{
+        while(box.firstElementChild&&Number(box.firstElementChild.dataset.event)<filtered[0].id)box.firstElementChild.remove();
+        const added=filtered.findLastIndex(item=>item.id<=lastId)+1;
+        box.insertAdjacentHTML('beforeend',filtered.slice(added).map(row).join(''));
+      }
+    }else box.innerHTML=filtered.map(row).join('');
+    historyContext=context;
+    if(prepended)box.scrollTop=Math.max(0,box.scrollHeight-oldHeight-box.clientHeight*.8);
+    else if(box.clientHeight===0)window.requestAnimationFrame?.(()=>{box.scrollTop=box.scrollHeight;});
+    else if(nearBottom)box.scrollTop=box.scrollHeight;
     node('chatQuick').innerHTML='';
     favoriteButtons();
     resultFavorite();
@@ -184,7 +275,7 @@
     cancelReplacement();
     const previous=lastSnapshot?.game,wasConnected=wsConnected,previousPending=pending;
     const liveActions=wsConnected&&lastSnapshot?.roomCode===data.roomCode&&previous&&previous.handNumber===data.game?.handNumber&&!document.hidden
-      ?(data.events||[]).filter(event=>event.kind==='action'&&event.hand===previous.handNumber&&!seen.has(event.id)&&data.serverTime-event.time<2000)
+      ?(data.events||[]).filter(event=>event.kind==='action'&&event.hand===previous.handNumber&&event.id>eventId&&data.serverTime-event.time<2000)
       :[];
     if(data.game&&(data.game.handNumber!==previous?.handNumber||!PokerEngine.betting(data.game)||data.game.players[data.game.currentPlayerIndex]?.id!==data.seatId))raiseMode=false;
     lastVersion=data.version;lastSnapshot=data;clockOffset=data.serverTime-Date.now();wsConnected=true;retry=0;
@@ -192,9 +283,8 @@
     isHost=data.isHost;mySeatId=data.seatId;roomCode=data.roomCode;sequence=Math.max(sequence,data.commandSeq||0);save();
     settings=data.settings;maxPlayers=data.maxPlayers;aiSlots=data.aiSlots;seats=data.seats;lobbyLeague=data.league||null;
     g=isHost?data.game:null;clientGameState=data.game;
-    window.RiverTable?.update(data);
-    addEvents(data.events);
-    if(data.hasMore)raw({type:'history',afterEvent:eventId});
+    window.RiverTable?.update(data,identity?.profile?.uid);
+    addEvents(data.events,wasConnected);
     if(pending&&((pending.acknowledged&&(data.commandSeq||0)>=pending.commandSeq)||Date.now()-pending.at>6000)){
       const received=(data.commandSeq||0)>=pending.commandSeq;
       pending=null;bankPending=false;actionPending=false;
@@ -228,7 +318,7 @@
     }
     const historyOnly=!packet.gameChanges&&(!packet.seats||packet.seats.every(([,changes])=>
       Object.keys(changes).every(key=>key==='commandSeq')))&&Object.keys(packet.changes)
-      .every(key=>['serverTime','commandSeq','events','hasMore','lastEventId'].includes(key));
+      .every(key=>['serverTime','commandSeq','events','hasMore','lastEventId','historyStarts'].includes(key));
     snapshot(state,historyOnly);
   }
   function paint(force=false){
@@ -419,7 +509,12 @@
     const blindRule=state.blindRule||(state.variant==='short'?'ante':'standard'),blindLabel=blindRule==='ante'?'全员底注＋庄家盲注':blindRule==='position'?'下家1倍 / 下下家半倍':'标准大小盲';
     node('rulesBadge').textContent=`${state.variant==='short'?'短牌':'标准德扑'} · ${blindLabel}`;
     node('rulesBadge').title=(state.variant==='short'?'36张6—A，同花大于葫芦，A6789最小顺子；':'52张标准德州扑克；')+(blindRule==='position'?`庄家左手第一位 ${state.bigBlind}、第二位 ${Math.floor(state.bigBlind/2)}，其他人不付底注`:blindRule==='ante'?`全员底注 ${state.bigBlind}，庄家另付一份盲注`:`小盲 ${Math.floor(state.bigBlind/2)} / 大盲 ${state.bigBlind}`);
-    const last=events.filter(event=>event.kind==='action'&&event.hand===state.handNumber&&event.street===state.phase).at(-1);
+    // A busy chat can push the last action out of the recent history window.
+    let last;
+    for(const player of state.players){
+      const action=player.lastAction;
+      if(action?.hand===state.handNumber&&action.phase===state.phase&&action.id>(last?.id??0))last={...action,name:player.name};
+    }
     const summary=last&&compactAction(last);
     node('actionAnnouncementText').textContent=summary?`${last.name} ${last.automatic?'超时自动 ':''}${summary.name}${summary.amount===null?'':' '+summary.amount}`:`第 ${state.handNumber} 手 · ${PHASE_NAMES[state.phase]||'本轮'} · 等待行动`;
     node('actionAnnouncement').dataset.action=last?.action||'deal';
@@ -462,7 +557,6 @@
       }
       if(data.type==='snapshot'){snapshot(data);return;}
       if(data.type==='delta'){applyDelta(data);return;}
-      if(data.type==='history'){addEvents(data.events);if(data.hasMore)raw({type:'history',afterEvent:eventId});return;}
       if(data.type==='pong'){
         if(connectionProbe&&data.nonce===connectionProbe.nonce)connectionProbe.answered=true;
         const elapsed=lastReceived-data.nonce;
@@ -552,7 +646,7 @@
     lastReceived=lastPing=Date.now();
     status(recovering?'正在重连并核对牌局…':'正在连接服务器…');
     if(recovering)paint(true);
-    socket.onopen=()=>{if(ws!==socket)return;raw({type:'joinRoom',snapshotFormat:2,roomCode:entry.roomCode,leagueMatchId:leagueMatchId??undefined,name:myName,avatar:window.RiverAvatars?.read(),seatId:entry.isHost?0:-1,resumeToken:entry.resumeToken,rejoinToken:entry.rejoinToken,clientId,afterEvent:eventId});};
+    socket.onopen=()=>{if(ws!==socket)return;raw({type:'joinRoom',snapshotFormat:2,recentHistory:true,roomCode:entry.roomCode,leagueMatchId:leagueMatchId??undefined,name:myName,avatar:window.RiverAvatars?.read(),seatId:entry.isHost?0:-1,resumeToken:entry.resumeToken,rejoinToken:entry.rejoinToken,clientId,afterEvent:eventId});};
     socket.onmessage=event=>{
       if(ws!==socket)return;
       receive(event);
@@ -588,7 +682,7 @@
       }
     }
     intentional=true;clearProbe();cancelReplacement();if(ws){ws.onclose=null;ws.close();ws=null;}
-    g=null;clientGameState=null;lastSnapshot=null;lastVersion=expectedVersion=-1;lastDeadlineProbe=0;events.length=0;seen.clear();eventId=0;pending=null;sequence=0;stopped=false;retry=0;
+    g=null;clientGameState=null;lastSnapshot=null;lastVersion=expectedVersion=-1;lastDeadlineProbe=0;historyViews=newHistory();historyPaintKey=historyContext='';eventId=0;pending=null;sequence=0;stopped=false;retry=0;
     lastBankPrompt=null;closeBank();closeDecision();
     const saved=safeRead(),known=readRegistry()[code];
     const resume=saved?.roomCode===code?saved:known;
@@ -634,8 +728,12 @@
     node(action+'Cancel').onclick=closeDecision;
     node(action+'Confirm').onclick=()=>confirmDecision(action);
   }
-  node('historyFilter').onchange=renderHistory;
-  node('loadEarlierBtn').onclick=()=>{historyLimit+=100;renderHistory();};
+  node('historyFilter').onchange=()=>{
+    renderHistory();
+    const box=node('chatBox');
+    box.scrollTop=box.scrollHeight;
+  };
+  node('loadEarlierBtn').onclick=loadEarlier;
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-favorite-hand]');
     if(!button||!favorites)return;
@@ -652,13 +750,13 @@
     }catch(error){current.message=error.message;}
     finally{
       current.saving.delete(id);
-      if(favorites===current)favoriteButtons();
+      if(favorites===current){
+        favoriteButtons();
+        if(!button.closest('.result-favorite'))window.RiverTable.toast(current.message,current.saved.has(id));
+      }
     }
   });
-  node('exportHistoryBtn').onclick=()=>{
-    const text=events.map(event=>`${new Date(event.time).toLocaleString('zh-CN')} 第${event.hand}手 ${event.kind==='chat'?event.name+'：':''}${event.text}`).join('\n');
-    const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=`牌局-${roomCode}-记录.txt`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  };
+  node('exportHistoryBtn').onclick=exportHistory;
   node('reconnectBtn').onclick=()=>{if(stopped){const saved=readRegistry()[roomCode];if(saved?.rejoinToken){begin(roomCode,false);return;}location.reload();return;}resumeConnection();};
   node('leagueEntryRetry').onclick=()=>location.reload();
   document.addEventListener('close',event=>{

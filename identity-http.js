@@ -110,7 +110,7 @@ async function identityHttp(req, res, access, accounts, stats, leagues, rooms, r
     } else {
       const reports = [...stats.matches.values()].filter(report => report.status === 'completed' && report.players.some(row => row.uid === uid))
         .sort((a, b) => b.endedAt - a.endedAt);
-      json(res, { reports: reports.map(({ id, name, endedAt, leagueCode, hands, voidReason, players }) => {
+      json(res, { incomplete: stats.unreadableCount > 0 || undefined, reports: reports.map(({ id, name, endedAt, leagueCode, hands, voidReason, players }) => {
         const player = players.find(row => row.uid === uid);
         return { id, name, endedAt, leagueCode, hands, voidReason, profit: player.profit, bb: player.bb, playerHands: player.hands };
       }) });

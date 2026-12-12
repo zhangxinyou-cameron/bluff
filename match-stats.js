@@ -3,7 +3,7 @@ const E = require('./public/poker-engine');
 const { clamp, dealtLuck, decisionSnapshot, evaluateDecision } = require('./rating-model');
 const { combinationTitle, practicalTitle } = require('./rating-titles');
 const { newImageStats, recordImageAction } = require('./player-image');
-const { readRecords, writeRecord, deleteRecord } = require('./local-store');
+const { RecordArchive } = require('./local-store');
 const path = require('node:path');
 
 const dimensions = ['luck', 'strategy', 'calculation', 'courage', 'attack', 'stability'];
@@ -73,19 +73,43 @@ function title(values, version = RATING_VERSION, estimates) {
   return ranked[0]?.[0] ?? practicalTitle(values);
 }
 
+function validMatch(match) {
+  if (match.status !== 'completed') return ['waiting', 'running', 'interrupted'].includes(match.status) && match.players == null;
+  const version = match.ratingVersion ?? 1;
+  return Number.isInteger(version) && Number.isInteger(match.luckVersion ?? 1) &&
+    Number.isInteger(match.hands) && Array.isArray(match.players) && match.players.every(player =>
+      typeof player?.uid === 'string' && Number.isInteger(player.hands) &&
+      Number.isFinite(player.bb) && Number.isFinite(player.profit) && dimensions.every(key => {
+        const metric = player.metrics?.[key], value = player.values?.[key];
+        return Number.isFinite(metric?.total) && Number.isInteger(metric.samples) &&
+          (version === 1 || value?.score === null || Number.isFinite(value?.score));
+      }));
+}
+
 class MatchStats {
   constructor(root) {
     this.directory = path.join(root, 'matches');
-    this.matches = new Map(readRecords(this.directory).map(record => [record.id, record]));
+    this.archive = new RecordArchive(this.directory, validMatch);
+    this.matches = this.archive.records;
     this.revision = 0;
     for (const match of this.matches.values()) {
-      if (['waiting', 'running'].includes(match.status)) this.save({ ...match, status: 'interrupted', endedAt: Date.now() });
+      if (!['waiting', 'running'].includes(match.status)) continue;
+      const interrupted = { ...match, status: 'interrupted', endedAt: Date.now() };
+      try {
+        this.save(interrupted);
+      } catch (error) {
+        this.matches.set(match.id, interrupted);
+        console.warn('已中止上次未完成的比赛，写入失败。请核对赛报：', path.join(this.directory, match.id + '.json'), error.code);
+      }
     }
   }
 
+  get unreadableCount() {
+    return this.archive.unreadable.size;
+  }
+
   save(match) {
-    writeRecord(this.directory, match.id, match);
-    this.matches.set(match.id, match);
+    this.archive.save(match);
     this.revision++;
     return match;
   }
@@ -93,7 +117,7 @@ class MatchStats {
   deleteMatches(ids) {
     this.revision++;
     for (const id of ids) this.matches.delete(id);
-    for (const id of ids) deleteRecord(this.directory, id);
+    for (const id of ids) this.archive.delete(id);
   }
 
   open(room, humans) {
