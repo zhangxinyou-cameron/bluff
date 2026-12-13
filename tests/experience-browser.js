@@ -41,11 +41,21 @@ const E=require('../public/poker-engine');
     let baseline;
     for(const page of f.pages){
       await page.waitForFunction(count=>document.querySelectorAll('.player-card').length===count,f.room.game.players.length);
-      const order=await page.evaluate(()=>{
-        const cards=id=>[...document.getElementById(id).querySelectorAll('.player-card')].map(e=>({id:Number(e.dataset.seat),x:e.getBoundingClientRect().x}));
-        return [...cards('playersTop').sort((a,b)=>a.x-b.x),...cards('playersBottom').sort((a,b)=>b.x-a.x)].map(p=>p.id);
+      const {order,offset,front,self}=await page.evaluate(()=>{
+        const table=document.querySelector('.table').getBoundingClientRect();
+        const me=document.querySelector('.is-self.player-card').getBoundingClientRect();
+        const mid=table.left+table.width/2,centerY=table.top+table.height/2;
+        const cards=[...document.querySelectorAll('.player-card')].map(e=>{
+          const b=e.getBoundingClientRect();
+          return {id:Number(e.dataset.seat),angle:Math.atan2(b.y+b.height/2-centerY,b.x+b.width/2-mid)};
+        });
+        return {order:cards.sort((a,b)=>a.angle-b.angle).map(p=>p.id),self:mySeatId,
+          offset:Math.abs(me.x+me.width/2-mid),front:me.top>centerY};
       });
-      if(baseline)assert.deepEqual(order,baseline,'all viewers must see the same absolute seating arrangement');else baseline=order;
+      assert.ok(front&&offset<1,'seat '+self+' should be bottom centre');
+      const zero=order.indexOf(0);
+      const canonical=order.slice(zero).concat(order.slice(0,zero));
+      if(baseline)assert.deepEqual(canonical,baseline,'the clockwise ring is invariant after rotation');else baseline=canonical;
       const sorted=f.room.game.players.map(p=>p.id).sort((a,b)=>a-b),start=sorted.indexOf(order[0]);
       assert.deepEqual(order,sorted.slice(start).concat(sorted.slice(0,start)),'clockwise visual order must follow ascending engine seats');
     }
@@ -123,7 +133,7 @@ const E=require('../public/poker-engine');
     for(const page of f.pages){await page.locator('.player-card[data-seat="1"] .player-avatar[data-avatar="fox"]').waitFor();await page.locator('.player-card[data-seat="2"] .player-avatar[data-avatar="panda"]').waitFor();}
     await f.pages[1].reload();await f.pages[1].waitForFunction(()=>wsConnected&&mySeatId===1);await f.pages[1].locator('.player-card[data-seat="1"] .player-avatar[data-avatar="fox"]').waitFor();
     checks.push('avatar selection broadcasts to all clients and survives reload/recovery');
-    const seating=await visualOrder(f);checks.push('four independent desktop/mobile clients show identical clockwise seat positions');
+    const seating=await visualOrder(f);checks.push('four independent desktop/mobile clients see their own seat at bottom centre and preserve clockwise order');
     const game=f.room.game,first=game.players[game.currentPlayerIndex],raiser=f.pages[first.id];
     await raiser.locator('.action-raise').click();
     for(const fraction of [.5,.75,1,2]){

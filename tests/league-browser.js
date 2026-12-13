@@ -62,6 +62,9 @@ async function main() {
       if (destination === base + '/') await page.locator('#homeProfile').waitFor();
     }
     const host = await gatedPage(1);
+    const screenshots = path.join(__dirname, 'screenshots');
+    await fs.mkdir(screenshots, { recursive: true });
+    await host.screenshot({path:path.join(screenshots,'salon-account.png')});
     await api(host, '/api/account/register', { number: '001', password: '7', confirmation: '8' }, 400);
     const gateOnly = await host.context().cookies();
     const gateCookies = gateOnly.map(cookie => cookie.name + '=' + cookie.value).join('; ');
@@ -98,10 +101,12 @@ async function main() {
       assert.ok(Math.abs(privateDoor.width - leagueDoor.width) <= 1);
       assert.equal(privateDoor.height, leagueDoor.height);
       assert.equal(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await host.screenshot({path:path.join(screenshots,'salon-hall-'+width+'.png')});
     }
     await host.setViewportSize({ width: 320, height: 680 });
     await host.locator('#homeLeagues').click();
     await host.getByRole('heading', { name: '个人联赛战绩' }).waitFor();
+    await host.screenshot({path:path.join(screenshots,'salon-leagues.png')});
     assert.equal(await host.locator('.club-dashboard').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1);
     await host.getByRole('link', { name: '创建联赛' }).click();
     await host.waitForURL('**/club.html?new');

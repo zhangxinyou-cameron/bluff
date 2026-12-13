@@ -19,7 +19,7 @@ function view(){
 const seats=html=>[...html.matchAll(/data-seat="(\d+)"/g)].map(m=>Number(m[1]));
 const rows=v=>[seats(v.elements.get('playersTop').innerHTML),seats(v.elements.get('playersBottom').innerHTML)];
 
-test('every viewer sees one identical clockwise seat ring, including sparse IDs and departed seats',()=>{
+test('every viewer is centred on the near side of the same ring, including sparse IDs and departed seats',()=>{
   const v=view(),ids=[0,2,3,5,6,9,11,15];
   for(let count=2;count<=8;count++){
     const game=E.createGame(ids.slice(0,count).map(id=>({id,name:'玩家'+id,chips:2000})),20,{blindMode:'standard'});
@@ -27,8 +27,12 @@ test('every viewer sees one identical clockwise seat ring, including sparse IDs 
     let baseline;
     for(const player of game.players){
       v.render(game,player.id);const pair=rows(v);
-      assert.deepEqual([...pair[0],...pair[1].slice().reverse()],expected);
-      if(baseline)assert.deepEqual(pair,baseline);else baseline=pair;
+      const ring=[...pair[0],...pair[1].slice().reverse()];
+      const start=expected.indexOf(ring[0]);
+      assert.deepEqual(ring,expected.slice(start).concat(expected.slice(0,start)));
+      assert.equal(pair[1][(pair[1].length-1)/2],player.id);
+      assert.deepEqual(game.players.map(p=>p.id),expected);
+      if(player.id===0)baseline=pair;
       const cards=[v.elements.get('playersTop').innerHTML,v.elements.get('playersBottom').innerHTML].join('');
       const self=[...cards.matchAll(/class="player-card is-self[^"\n]*" data-seat="(\d+)"/g)].map(m=>Number(m[1]));
       assert.deepEqual(self,[player.id]);
@@ -36,6 +40,24 @@ test('every viewer sees one identical clockwise seat ring, including sparse IDs 
     Object.assign(game.players[1],{folded:true,disconnected:true,isActive:false});
     v.render(game,0);assert.deepEqual(rows(v),baseline,'leaving does not shift the remaining chairs');
   }
+});
+
+test('a new player waiting for the next deal sees their own seat without moving the players in the hand',()=>{
+  const v=view();
+  const g=E.createGame([0,2,4,6,8,10,12,14].map(id=>({id,name:'玩家'+id,chips:2000})),20);
+  E.startHand(g);
+  Object.assign(g.players[1],{isActive:false,folded:true,disconnected:true});
+  g.players.push({id:17,name:'新玩家',chips:2000,isActive:false,waitingForHand:true,folded:true});
+  v.render(g,17);
+  const [far,near]=rows(v);
+  assert.equal(near[1],17);
+  assert.equal(far.length+near.length,8);
+  Object.assign(g.players[1],{isActive:true,folded:false,allIn:true});
+  v.render(g,17);
+  assert.equal(rows(v)[1][1],17);
+  assert.ok(rows(v).flat().includes(2),'departed all-in contender is still shown to a waiting viewer');
+  v.render(g,4);
+  assert.ok(!rows(v).flat().includes(17));
 });
 
 test('action highlights advance clockwise within every street for 2–8 standard-blind tables',()=>{

@@ -201,19 +201,19 @@ function renderSeats() {
       html += `<div class="seat ${s.ready?'ready':''}">
         <div class="seat-avatar">${typeof RiverAvatars!=='undefined'?RiverAvatars.markup(s.avatar,s.name):s.isAI?'🤖':'♠'}</div>
         <div class="seat-name">${escapeHtml(s.name)}</div>
-        <div class="seat-status">${s.isHost?'房主':''} ${s.isAI?'人机':''} ${s.connected===false?'暂离 · 席位保留':s.ready?'✅已准备':'⏳未准备'}</div>
+          <div class="seat-status">${s.isHost?'房主':''} ${s.isAI?'人机':''} ${s.connected===false?'暂离 · 席位保留':s.ready?'✓ 已准备':'未准备'}</div>
       </div>`;
     } else {
       const isAI = aiSlots[i];
       if (isHost) {
         html += `<div class="seat" role="button" tabindex="0" aria-label="${isAI?'移除人机':'添加人机'}" onclick="toggleAI(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
-          <div class="seat-avatar">${isAI?'🤖':'➕'}</div>
+          <div class="seat-avatar">${isAI?'🤖':'＋'}</div>
           <div class="seat-name">${isAI?'人机':'空位'}</div>
           <div class="seat-status">${isAI?'点击移除':'点击设为人机'}</div>
         </div>`;
       } else {
         html += `<div class="seat" style="opacity:0.4">
-          <div class="seat-avatar">${isAI?'🤖':'➕'}</div>
+          <div class="seat-avatar">${isAI?'🤖':'＋'}</div>
           <div class="seat-name">${isAI?'人机':'空位'}</div>
           <div class="seat-status">${isAI?'等待开始':'等待加入'}</div>
         </div>`;
@@ -238,7 +238,7 @@ function renderSeats() {
   const readyBtn = document.getElementById('readyBtn');
   const seat = seats[mySeatId];
   readyBtn.disabled = !wsConnected || !seat || !!seat.ready;
-  readyBtn.textContent = seat && seat.ready ? '✅ 已准备' : '准备';
+    readyBtn.textContent = seat && seat.ready ? '✓ 已准备' : '准备';
 }
 
 function toggleAI(idx) {
@@ -256,10 +256,16 @@ function showGameScreen() {
   renderChat();
 }
 
-function tableSeatRows(players) {
-  // A single clockwise ring for every viewer: top L→R, then bottom R→L.
-  const split=Math.ceil(players.length/2);
-  return [players.slice(0,split),players.slice(split).reverse()];
+function tableSeatRows(players, viewerId) {
+  // Rotate a copy, never the engine's array. The near row runs right to
+  // left clockwise and always has an odd number of seats, centred on me.
+  const count=players.length;
+  if(!count)return [[],[]];
+  const viewer=players.findIndex(p=>p.id===viewerId);
+  const near=count>=5?3:1;
+  const start=(viewer+Math.ceil(near/2))%count;
+  const ring=players.slice(start).concat(players.slice(0,start));
+  return [ring.slice(0,count-near),ring.slice(count-near).reverse()];
 }
 
 function potRaisePresets(game,player) {
@@ -285,7 +291,7 @@ function raiseSliderSpec(game,player) {
   return {step,min,max,disabled:min>max};
 }
 
-function renderGame(g) {
+function renderGame(g, presentation) {
   updateSessionTools(g);
   const myPosition=g.players.find(p=>p.id===mySeatId)?.position;
   document.getElementById('handNum').textContent = `第${g.handNumber}局${myPosition?' · '+myPosition.label:''}`;
@@ -301,7 +307,7 @@ function renderGame(g) {
 
   const seatHtml=new Map();
   g.players.forEach((p, idx) => {
-    if(!(p.isActive||p.position||g.positions?.[p.id]||p.connected!==false&&!p.disconnected&&!p.waitingForHand))return;
+    if(!(p.isActive||p.position||g.positions?.[p.id]||p.connected!==false&&!p.disconnected&&(!p.waitingForHand||p.id===mySeatId)))return;
     let cardsHtml='';
     // The server filters all private cards, including consent-based reveals.
     if(p.holeCards?.length===2)p.holeCards.forEach(c=>cardsHtml+=fmtCard(c));
@@ -326,9 +332,14 @@ function renderGame(g) {
     html += `<div class="hole-cards">${cardsHtml}</div>${p.privateReveal&&p.id!==mySeatId?'<span class="private-card-note">仅向你亮牌</span>':''}</div>`;
     seatHtml.set(p.id,html);
   });
-  const rows=tableSeatRows(g.players.filter(p=>seatHtml.has(p.id)));
+  let visiblePlayers=g.players.filter(p=>seatHtml.has(p.id));
+  // A replacement joining a full hand can still see a retired seat in
+  // its history. Do not crowd the new viewer off the edge of the table.
+  if(visiblePlayers.length>8)visiblePlayers=visiblePlayers.filter(p=>p.id===mySeatId||!p.disconnected||p.isActive&&!p.folded);
+  const rows=tableSeatRows(visiblePlayers,mySeatId);
   document.getElementById('playersTop').innerHTML = rows[0].map(p=>seatHtml.get(p.id)).join('');
   document.getElementById('playersBottom').innerHTML = rows[1].map(p=>seatHtml.get(p.id)).join('');
+  if (typeof window !== 'undefined') window.RiverSalon?.update(g,rows,presentation);
 
   // 牌型+胜率提示
   const infoBar = document.getElementById('handInfoBar');

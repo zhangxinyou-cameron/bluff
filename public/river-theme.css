@@ -1,28 +1,54 @@
 :root {
-  --bg:#101b17;
-  --felt:#101b17;
-  --surface:#17261f;
-  --panel:#17261f;
-  --line:#405348;
-  --ink:#f3ebda;
-  --muted:#b5c0b7;
-  --gold:#d4b678;
-  --river-accent-ink:#1b241c;
-  --river-positive:#afe0bb;
-  --river-negative:#f0b19e;
-  --river-glass:#1a2b22;
-  --river-glass-tint:#1a2b22dc;
-  --river-back:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%20132%22%3E%20%3Cdefs%3E%20%3Cpattern%20id%3D%22weave%22%20width%3D%2212%22%20height%3D%2212%22%20patternUnits%3D%22userSpaceOnUse%22%3E%20%3Cpath%20d%3D%22M-6%206%206-6M0%2012%2012%200M6%2018%2018%206M-6%206%206%2018M0%200%2012%2012M6-6%2018%206%22%20fill%3D%22none%22%20stroke%3D%22%2349686a%22%20stroke-opacity%3D%22.38%22%20stroke-width%3D%22.85%22%2F%3E%20%3C%2Fpattern%3E%20%3Cpath%20id%3D%22spade%22%20d%3D%22M48%2026c-4%207-17%2014-17%2022%200%208%2010%2011%2016%205-.4%204-2%207-5%209h12c-3-2-4.6-5-5-9%206%206%2016%203%2016-5%200-8-13-15-17-22Z%22%2F%3E%20%3Cpath%20id%3D%22ripple%22%20d%3D%22M29%2070c9-7%2016-7%2023-4%206%203%2011%203%2015%200%22%2F%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%2296%22%20height%3D%22132%22%20rx%3D%229%22%20fill%3D%22%23122e31%22%2F%3E%20%3Crect%20x%3D%223.5%22%20y%3D%223.5%22%20width%3D%2289%22%20height%3D%22125%22%20rx%3D%226.5%22%20fill%3D%22none%22%20stroke%3D%22%23e5cca0%22%20stroke-width%3D%223%22%2F%3E%20%3Crect%20x%3D%229%22%20y%3D%229%22%20width%3D%2278%22%20height%3D%22114%22%20rx%3D%224%22%20fill%3D%22url%28%23weave%29%22%20stroke%3D%22%23b69761%22%20stroke-width%3D%221.5%22%2F%3E%20%3Cpath%20d%3D%22M48%2017c14%209%2026%2028%2026%2049s-12%2040-26%2049c-14-9-26-28-26-49s12-40%2026-49Z%22%20fill%3D%22%23122e31%22%20stroke%3D%22%23826e51%22%2F%3E%20%3Cg%20fill%3D%22%23d4b678%22%3E%3Cuse%20href%3D%22%23spade%22%2F%3E%3Cuse%20href%3D%22%23spade%22%20transform%3D%22rotate%28180%2048%2066%29%22%2F%3E%3C%2Fg%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22%23f1dba6%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%3E%3Cuse%20href%3D%22%23ripple%22%2F%3E%3Cuse%20href%3D%22%23ripple%22%20transform%3D%22rotate%28180%2048%2066%29%22%2F%3E%3C%2Fg%3E%20%3Cg%20fill%3D%22%23c9ad73%22%3E%3Cpath%20d%3D%22m16%2017%203%204-3%204-3-4Zm64%200%203%204-3%204-3-4Zm-64%2090%203%204-3%204-3-4Zm64%200%203%204-3%204-3-4Z%22%2F%3E%3C%2Fg%3E%20%3C%2Fsvg%3E");
+  --bg:#0c201e;
+  --felt:var(--bg);
+  --surface:#152f2a;
+  --panel:var(--surface);
+  --line:#3f5e50;
+  --ink:#fff5df;
+  --muted:#b7cdc3;
+  --gold:#d9b26c;
+  --brass:linear-gradient(115deg,#c3924c,#e6bf78 49%,#c49651);
+  --sage:#92dcbc;
+  --mist:#68ab91;
+  --deep:#102620;
+  --light-panel:#204337;
+  --river-accent-ink:#1b241b;
+  --river-positive:#79e4b4;
+  --river-negative:#ff9882;
+  --river-glass:#142e28;
+  --river-glass-tint:#142e28ea;
+  --river-back:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2296%22%20height%3D%22132%22%20viewBox%3D%220%200%20144%20210%22%20preserveAspectRatio%3D%22none%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22sky%22%20x2%3D%220%22%20y2%3D%221%22%3E%20%3Cstop%20stop-color%3D%22%23124568%22%2F%3E%20%3Cstop%20offset%3D%22.5%22%20stop-color%3D%22%23288986%22%2F%3E%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23123545%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CclipPath%20id%3D%22edge%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%22140%22%20height%3D%22206%22%20rx%3D%2211%22%2F%3E%3C%2FclipPath%3E%20%3C%2Fdefs%3E%20%3Cg%20clip-path%3D%22url%28%23edge%29%22%3E%20%3Crect%20width%3D%22144%22%20height%3D%22210%22%20fill%3D%22url%28%23sky%29%22%2F%3E%20%3Ccircle%20cx%3D%2272%22%20cy%3D%2278%22%20r%3D%2221%22%20fill%3D%22%23ffb64e%22%2F%3E%20%3Cpath%20fill%3D%22%2363b59e%22%20d%3D%22M0%20112%20Q55%2068%20111%2096%20L144%2097%20V210%20H0Z%22%2F%3E%20%3Cpath%20fill%3D%22%23126468%22%20d%3D%22M0%20105%20Q49%20117%2078%2099%20T144%2082%20V210%20H0Z%22%2F%3E%20%3Cpath%20fill%3D%22%23102f41%22%20d%3D%22M0%2087%20Q50%2095%2092%20107%20T144%20113%20V210%20H0Z%22%2F%3E%20%3Cpath%20stroke%3D%22%23f6c568%22%20stroke-width%3D%222%22%20d%3D%22M18%20115h108%20M50%20121h44%20M60%20126h38%20M60%20131h32%20M54%20136h26%20M56%20141h20%20M67%20146h14%22%2F%3E%20%3Cpath%20fill%3D%22%23e6ae53%22%20d%3D%22M72%20167c-4%204-9%207-9%2011%200%204%205%206%208%202l-3%205h8l-3-5c3%204%208%202%208-2%200-4-5-7-9-11Z%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20stroke%3D%22%23dfb361%22%20stroke-width%3D%224%22%20x%3D%224%22%20y%3D%224%22%20width%3D%22136%22%20height%3D%22202%22%20rx%3D%2210%22%20fill%3D%22none%22%2F%3E%20%3Crect%20stroke%3D%22%23ffdc8c%22%20stroke-width%3D%221.5%22%20x%3D%2210%22%20y%3D%2210%22%20width%3D%22124%22%20height%3D%22190%22%20rx%3D%226%22%20fill%3D%22none%22%2F%3E%20%3C%2Fsvg%3E");
 }
 
-body { background:radial-gradient(ellipse at 18% 5%,#20382b,var(--bg) 64%) no-repeat,var(--bg); }
-.river-mark { display:grid;place-items:center;flex:none;width:40px;height:40px;border:1px solid #9a8257;border-radius:50%;background:#162a22;color:var(--gold);font:24px Georgia,serif; }
+body { background:radial-gradient(ellipse at 18% 5%,#204a3b,var(--bg) 64%) no-repeat,var(--bg); }
+.river-mark { display:grid;place-items:center;flex:none;width:40px;height:40px;border:1px solid #af8140;border-radius:50%;background:var(--deep);color:var(--gold);font:24px Georgia,serif; }
 .brand-name { color:var(--gold); }
+.identity-page .identity-card,.club-panel,.club-hero,.club-league-card,.wait-screen,.result-card {
+  box-shadow:0 10px 32px #091b141c,inset 0 1px #f1f9ed09;
+}
+.identity-page .identity-card input,.club-panel input,.club-panel select,.wait-screen .mini-select,.chat-input,.home-identity input {
+  background:var(--deep);border-color:var(--line);color:var(--ink);
+}
+.identity-page #accountSubmit,.wait-screen .btn-start,.wait-screen .btn-ready,.result-card .action-next,.home-join .btn-create {
+  background:var(--brass);border-color:var(--gold);color:var(--river-accent-ink);box-shadow:inset 0 1px #ffedbc70;
+}
+.club-header .river-club-brand,.hands-detail-panel strong,.result-card .result-title,.wait-screen .setting-label {color:var(--ink);}
+.wait-screen .seat,.result-card .player-result,.result-card .next-hand-panel {
+  background:var(--deep);border-color:var(--line);
+}
+.wait-screen .seat.ready {border-color:var(--mist);background:var(--light-panel);}
+.wait-screen .seat-avatar {border-color:var(--line);background:#a7bfb315;color:var(--sage);font-weight:300;}
+.wait-screen .seat[role=button]:hover {background:var(--light-panel);border-color:var(--mist);}
+.wait-screen .wait-tip,.wait-screen .seat.ready .seat-status {color:var(--sage);}
+.session-toolbar .mini-select,.activity-panel .mini-select,.activity-panel .chat-box {color:var(--ink);border-color:var(--line);background:var(--deep);}
+.activity-panel .chat-send {background:var(--sage);border-color:var(--sage);color:var(--deep);}
+#turnNotice {background:linear-gradient(130deg,#215b48,#0e352d);color:var(--ink);border-color:var(--mist);box-shadow:0 12px 44px #101b1855;}
+#turnNotice .turn-notice-mark {color:var(--sage);border-color:var(--mist);background:var(--deep);}
 .brand-caption { letter-spacing:.28em; }
 .river-club-brand { display:inline-flex;align-items:center;gap:10px; }
 .river-club-brand small { display:block;margin-top:3px;letter-spacing:.22em;font:11px system-ui,sans-serif; }
 .home-panel,.wait-screen .settings-panel,.result-card {
-  border-color:var(--line);background:linear-gradient(145deg,#1f3328,var(--surface) 72%);
+  border-color:var(--line);background:linear-gradient(145deg,var(--light-panel),var(--surface) 72%);
 }
 .home-btn,.club-button { border-radius:.55rem; }
 .btn-create,#confirmJoinBtn { color:var(--river-accent-ink); }
@@ -51,7 +77,7 @@ body { background:radial-gradient(ellipse at 18% 5%,#20382b,var(--bg) 64%) no-re
   box-shadow:inset 0 0 0 1px #9a8655,inset 0 0 44px #081f18,0 12px 28px #0a181466;
 }
 .card:not(.card-back,.card-empty) { background:linear-gradient(#fcf4e4,#eee3c8); }
-.card.suit-1,.card.suit-3 { color:#963932; }
+.card.suit-1,.card.suit-3 { color:#c43243; }
 .card-empty { border-color:#b5c49c65;background:#112e242c; }
 .is-playing .player-card { background:#12261f;border-color:#5b7163; }
 .is-playing .player-card.active { background:#21382d;border-color:var(--gold);box-shadow:0 0 0 1px #ddbd7a60; }
@@ -89,9 +115,9 @@ body { background:radial-gradient(ellipse at 18% 5%,#20382b,var(--bg) 64%) no-re
 .is-playing .action-raise small { display:block;font-size:.85em; }
 .is-playing .betting-actions .action-fold { background:#212823;border-color:#795950;color:#edc0b0; }
 .bet-notice { color:#ffe8b9;background:#483b29;border-color:#a78a52;font-variant-numeric:tabular-nums; }
-.club-hero,.club-match.club-panel { background:linear-gradient(130deg,#253b2d,var(--panel) 72%);border-color:#847350; }
+.club-hero,.club-match.club-panel { background:linear-gradient(130deg,var(--light-panel),var(--panel) 72%);border-color:var(--line); }
 .club-panel,.club-record,.club-league-card,.club-metric { border-radius:.65rem;border-color:var(--line); }
-.club-metric strong { color:#e9cc91; }
+.club-metric strong { color:var(--sage); }
 
 @media(max-width:767px) {
   .river-mark { width:33px;height:33px;font-size:21px; }
@@ -130,7 +156,7 @@ body { background:radial-gradient(ellipse at 18% 5%,#20382b,var(--bg) 64%) no-re
 .wait-screen,.result-card,.bank-balances>div,.runout-panel,.session-toolbar,.position-guide {
   border-color:var(--line);
 }
-.result-card,.wait-screen { background:linear-gradient(150deg,#1c3327,var(--surface) 60%); }
+.result-card,.wait-screen { background:linear-gradient(150deg,var(--light-panel),var(--surface) 60%); }
 .wait-screen .settings-panel { order:1; margin-top:14px; }
 .wait-actions { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:10px; }
 .wait-actions .wait-btn { margin:0; width:auto; letter-spacing:.04em; }
@@ -141,7 +167,7 @@ body { background:radial-gradient(ellipse at 18% 5%,#20382b,var(--bg) 64%) no-re
 .session-toolbar,.position-guide,.runout-panel { background-color:var(--surface); }
 .is-playing :is(.action-check,.action-call) { color:var(--ink);background:#305342;border-color:#78947d; }
 .is-playing .action-allin { color:#f6d6a4;background:#422f25;border-color:#b18958; }
-.bank-actions .btn-join,.is-playing .activity-panel .chat-box { background:#13261e; }
+.bank-actions .btn-join,.is-playing .activity-panel .chat-box { background:var(--deep); }
 
 .container .home-screen {
   display:flex;
@@ -189,7 +215,7 @@ body { background:radial-gradient(ellipse at 18% 5%,#20382b,var(--bg) 64%) no-re
 }
 .river-pennant::before {
   content:''; position:absolute; z-index:-1; inset:2px; clip-path:inherit;
-  background:linear-gradient(145deg,#344b52 20%,#172d36 20% 48%,#4b6661 48% 52%,#1c343c 52%);
+  background:linear-gradient(145deg,#24657f 20%,#12354e 20% 48%,#c28c3f 48% 52%,#124655 52%);
 }
 .home-leagues .river-pennant { position:absolute; z-index:-1; right:16%; top:21px; width:64px; height:81px; font-size:37px; }
 .home-join { border:1px solid var(--line); border-radius:9px; background:var(--surface); }

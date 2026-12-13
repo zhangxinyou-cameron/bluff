@@ -80,7 +80,7 @@ const {passwordRecord}=require('../access');
     }
     assert.equal(externalRequests,0,'Card backs must not wait for a separate image request');
     assert.deepEqual(errors,[]);
-    console.log('Card backs passed: 2 cold clients at mobile/desktop widths, blocked external artwork, dealing, first round and reload; decoded artwork includes gold details.');
+    console.log('Card backs passed for 2 cold clients at mobile and desktop widths, blocked external artwork, dealing, first round, reload and the embedded sunset.');
   }finally{
     await browser.close();
     for(const socket of wss.clients)socket.terminate();

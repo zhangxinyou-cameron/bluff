@@ -4,9 +4,14 @@
 
 代码同步维护于 [Gitee](https://gitee.com/zhang-xinyou/bluff) 和 [GitHub](https://github.com/zhangxinyou-cameron/bluff)。
 
-牌桌使用河纹牌背与分段嵌边筹码。底池筹码图标不代表面额，以旁边的数字为准。梭哈时筹码会推向底池；开启操作系统的「减少动态效果」即可关闭该动画。
+## 牌桌与旧版升级
 
-牌背图案内嵌在主题样式中，首次发牌无需再请求图片。更换 `public/assets/river-card-back.svg` 时须同步更新 `public/river-theme.css` 的 `--river-back`；回归检查运行 `node tests/card-back-browser.js`。
+- 继续从原项目目录运行 `start.bat`，默认端口为 3000。保留同目录的 `data/`，原账号、联赛、比赛、收藏、队旗和联赛设置直接沿用。停服更新前建议在项目外备份整份 `data/`。无需导入独立预览版的数据或重新注册。
+- 需要只在本机预览时，运行 `start-local.bat` 并打开 `http://127.0.0.1:3000`。此模式仍使用本项目的存档和访问验证，不开放局域网和公网隧道。
+- 开局默认使用 3D 透视牌桌。点牌桌上方的视角按钮依次切到俯视、2D、3D，浏览器会记住选择。缺少 WebGL 2 或绘图中断时回退到 2D。
+- 每位玩家都坐在自己画面的下方正中。显示随本人座号旋转，其他人仍按同一顺时针次序行动。桌上使用翡翠绿台呢、暗金镶边、落日牌背和分色筹码。底池金额以数字为准。开启系统的「减少动态效果」可减少动画。
+
+2D 牌背内嵌在主题样式中，3D 牌背和筹码由浏览器本地绘制。修改 `public/assets/river-card-back.svg` 时，同步更新 `public/river-theme.css` 的 `--river-back` 和 `public/salon-art.js` 中的 `back` 图案。回归检查运行 `node tests/card-back-browser.js` 和 `npm run test:salon`。
 
 ## 双仓库更新
 
@@ -99,6 +104,7 @@ npm test
 npm run test:experience
 npm run test:table
 npm run test:ui
+npm run test:salon
 npm run test:ai
 npm run test:league
 node tests/history-browser.js

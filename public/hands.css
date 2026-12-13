@@ -6,7 +6,7 @@
 .hands-open summary, .hands-street summary { cursor: pointer; padding: .65rem 0; color: var(--gold); font-weight: 700; }
 .hands-open { border-top: 1px solid var(--line); margin-top: .8rem; }
 .hands-detail { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
-.hands-detail-panel, .hands-note { padding: .85rem; border-radius: .6rem; background: #101e18; min-width: 0; }
+.hands-detail-panel, .hands-note { padding: .85rem; border-radius: .6rem; background: var(--deep); min-width: 0; }
 .hands-detail-panel:nth-child(n+3), .hands-note { grid-column: 1 / -1; }
 .hands-boards { display: grid; gap: .4rem; }
 .hands-cards { display: inline-flex; flex-wrap: wrap; gap: .25rem; }

@@ -299,7 +299,10 @@
     if(!wsConnected)return;
     const bet=liveActions.filter(event=>event.betLevel>=2).at(-1);
     if(bet)updateBetNotice(bet);
-    for(const event of liveActions)if(event.shoved)pushChips(event.seatId);
+    for(const event of liveActions){
+      if(event.shoved)pushChips(event.seatId);
+      if(event.amount>0)window.RiverSalon?.bet(event);
+    }
   }
   function applyDelta(packet){
     if(!Number.isSafeInteger(packet.version)||packet.version<=lastVersion)return;
@@ -505,9 +508,10 @@
       resultFavorite();
       renderHistory();
       node('nextHandBtn')&&(node('nextHandBtn').disabled=!!pending||!wsConnected||(state.nextHandReady||[]).includes(mySeatId));
-    }else{showGameScreen();renderGame(view);}
+    }else{showGameScreen();renderGame(view,remaining>0?presentation:null);}
     const blindRule=state.blindRule||(state.variant==='short'?'ante':'standard'),blindLabel=blindRule==='ante'?'全员底注＋庄家盲注':blindRule==='position'?'下家1倍 / 下下家半倍':'标准大小盲';
     node('rulesBadge').textContent=`${state.variant==='short'?'短牌':'标准德扑'} · ${blindLabel}`;
+    node('actionPanel').dataset.rules=node('rulesBadge').textContent;
     node('rulesBadge').title=(state.variant==='short'?'36张6—A，同花大于葫芦，A6789最小顺子；':'52张标准德州扑克；')+(blindRule==='position'?`庄家左手第一位 ${state.bigBlind}、第二位 ${Math.floor(state.bigBlind/2)}，其他人不付底注`:blindRule==='ante'?`全员底注 ${state.bigBlind}，庄家另付一份盲注`:`小盲 ${Math.floor(state.bigBlind/2)} / 大盲 ${state.bigBlind}`);
     // A busy chat can push the last action out of the recent history window.
     let last;
@@ -682,6 +686,7 @@
       }
     }
     intentional=true;clearProbe();cancelReplacement();if(ws){ws.onclose=null;ws.close();ws=null;}
+    window.RiverSalon?.hide();
     g=null;clientGameState=null;lastSnapshot=null;lastVersion=expectedVersion=-1;lastDeadlineProbe=0;historyViews=newHistory();historyPaintKey=historyContext='';eventId=0;pending=null;sequence=0;stopped=false;retry=0;
     lastBankPrompt=null;closeBank();closeDecision();
     const saved=safeRead(),known=readRegistry()[code];

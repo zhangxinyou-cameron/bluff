@@ -115,6 +115,7 @@
     el('managePlayersBtn').hidden=!isHost;el('closeRoomBtn').hidden=!isHost;el('bankBtn').hidden=!game?.allowBuyIn;el('finishSessionBtn').hidden=!isHost||(!game?.allowBuyIn&&!game?.allowHostEnd);
     if(!game){el('sessionMode').textContent='牌桌设置';el('sessionStatus').textContent='最多 8 人 · 开局后仍可加入';render(value,false);}
     el('playWorkspace').classList.toggle('is-playing',next);document.body.classList.toggle('in-game',next);
+    if(!next)window.RiverSalon?.hide();
     if(next!==playing){playing=next;if(next)requestAnimationFrame(()=>el('playWorkspace').scrollIntoView({block:'start',behavior:'instant'}));else if(game)requestAnimationFrame(()=>el('resultScreen').scrollIntoView({block:'start',behavior:'instant'}));}
   }
   function render(value,locked){
@@ -260,7 +261,7 @@
   window.RiverTable={update,layout,render,clock,event,open,canShowTo,openAvatar,openPeekSettings,savePeekSettings,setTab,targetChanged,raiseTo,raiseInput,feedback,toast,
     requestPeek:()=>cmd('peekRequest',{target:Number(el('socialTarget').value),tip:Number(el('peekTip').value),handNumber:state()?.handNumber}),
     kick:()=>cmd('kick',{target:Number(el('socialTarget').value)}),setMode:mode=>cmd('deckMode',{mode}),setBlinds:mode=>cmd('blindMode',{mode}),vote:twice=>cmd('runoutVote',{twice,handNumber:state()?.handNumber}),
-    stop:()=>{playing=false;data=null;activePeek='';replyPending='';hideTurnNotice();document.body.classList.remove('in-game');el('playWorkspace').classList.remove('is-playing');el('actionPanel').innerHTML='';for(const id of ['ownSeatDialog','socialDialog','avatarDialog','peekConsentDialog','peekSettingsDialog'])el(id).close();window.scrollTo({top:0});}
+    stop:()=>{window.RiverSalon?.hide();playing=false;data=null;activePeek='';replyPending='';hideTurnNotice();document.body.classList.remove('in-game');el('playWorkspace').classList.remove('is-playing');el('actionPanel').innerHTML='';for(const id of ['ownSeatDialog','socialDialog','avatarDialog','peekConsentDialog','peekSettingsDialog'])el(id).close();window.scrollTo({top:0});}
   };
   avatarUI();
 })();

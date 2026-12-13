@@ -42,7 +42,7 @@ const compressedAssets = new Map();
 const versionedExtensions = new Set(['.css', '.js', '.svg', '.png', '.jpg', '.mp3', '.wav']);
 const tableBundles = new Map([
   ['table-bundle.css', ['styles.css', 'table-layout.css', 'social.css']],
-  ['table-bundle.js', ['poker-engine.js', 'avatars.js', 'table-page.js', 'session-client.js', 'table-ui.js', 'audio.js']],
+  ['table-bundle.js', ['poker-engine.js', 'avatars.js', 'table-page.js', 'session-client.js', 'table-ui.js', 'audio.js', 'salon-art.js', 'salon-gl.js', 'salon.js']],
 ]);
 const bundleContents = new Map();
 let assetVersion;
@@ -364,9 +364,10 @@ function configureIdentity(root, enableLeagues=true) {
 }
 
 async function startServer(port = PORT) {
+  const localOnly = process.argv.includes('--local');
   try {
     const listening = once(server, 'listening');
-    server.listen(port, '0.0.0.0');
+    server.listen(port, localOnly ? '127.0.0.1' : '0.0.0.0');
     await listening;
   } catch (error) {
     if (error.code === 'EADDRINUSE') {
@@ -394,10 +395,14 @@ async function startServer(port = PORT) {
   const ips = getLocalIPs();
   console.log('');
   console.log('========================================');
-  console.log('  德州扑克服务器已启动');
+  console.log('  THE RIVER 3D · 德州扑克服务器已启动');
   console.log('========================================');
   console.log('');
-  console.log('  你自己访问:  http://localhost:' + port);
+  console.log('  你自己访问:  http://' + (localOnly ? '127.0.0.1' : 'localhost') + ':' + port);
+  if (localOnly) {
+    console.log('  仅本机预览，未开启局域网和公网访问。');
+    return;
+  }
   console.log('');
   console.log('  同WiFi朋友:');
   if (ips.length === 0) {

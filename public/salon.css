@@ -1,0 +1,234 @@
+/* River Salon · the planar controls remain usable without WebGL. */
+/* Shared surface, text and accent colors are defined in river-theme.css. */
+.salon-edition {font:500 10px Georgia,serif;letter-spacing:2px;vertical-align:middle;color:var(--sage);white-space:nowrap;}
+.home-screen .home-choice,.home-screen .home-join,.wait-screen .settings-panel {box-shadow:0 12px 36px #0a151319;}
+.home-screen .home-choice {border-color:#c99a526b;border-radius:18px;}
+.home-screen .home-choice:hover {border-color:var(--gold);}
+.home-screen .home-private {background:linear-gradient(145deg,#225546,#12372f);}
+.home-screen .home-leagues {background:linear-gradient(145deg,#224b59,#112f3b);}
+.home-screen .home-choice::before {border-radius:12px;border-color:#f6cc7a30;}
+/* Hazy sky, distant hills and reflected light. */
+.home-screen .home-choice::after {
+  background:
+    radial-gradient(ellipse 105% 77% at 25% 102%,var(--bank-near,#0e3734) 51%,transparent 52%),
+    radial-gradient(ellipse 90% 58% at 90% 92%,var(--bank-mid,#156053) 54%,transparent 55%),
+    radial-gradient(ellipse 96% 53% at 31% 78%,var(--bank-far,#519973) 55%,transparent 56%),
+    radial-gradient(circle at 59% 29%,var(--sun,#ffdf83) 0 14px,#ffdc8633 15px,transparent 54px),
+    var(--sky,linear-gradient(168deg,#bb633c,#eda852 52%,#137160 80%));
+  mask-image:radial-gradient(circle at 59% 29%,#000 15px,transparent 54px),
+    linear-gradient(var(--fade,95deg),transparent 16%,#000a 57%,#000f);
+}
+.home-screen .home-leagues::after {
+  --bank-near:#0a2f3d;--bank-mid:#0a5771;--bank-far:#228f96;--sun:#ffe4a0;
+  --sky:linear-gradient(168deg,#135f82,#46b1b0 50%,#124f61 80%);
+  transform:scaleX(-1);--fade:265deg;
+}
+.home-screen .home-card-art {right:calc(24% - 59px);top:23px;}
+.home-screen .home-leagues .river-pennant {right:calc(24% - 32px);filter:drop-shadow(0 5px 6px #071b275c);}
+.home-screen .home-join-action {background:var(--surface);}
+.home-screen .home-choice strong,.home-intro h1 {font-family:Georgia,"STSong","Songti SC","SimSun",serif;letter-spacing:.08em;color:var(--ink);font-weight:500;}
+.home-screen .home-choice small {color:#dbe5de;}
+.home-screen .home-arrow {border-color:#deb469ad;color:var(--gold);}
+.site-header {background:var(--river-glass-tint);border-bottom-color:#c793472f;}
+.home-intro .salon-edition {display:inline-block;padding:6px;vertical-align:middle;}
+@media(max-width:540px) {
+  .home-screen .home-leagues .river-pennant {right:calc(35% - 24px);}
+  .home-screen .home-card-art {right:calc(35% - 43px);top:12px;}
+  .home-screen .home-private::after {background-position:100% 0;background-size:155% 100%;mask-position:100% 0;mask-size:155% 100%;}
+}
+body.in-game {background:var(--bg);}
+.in-game .container {max-width:1760px;padding-inline:clamp(8px,1.4vw,24px);}
+.play-workspace.is-playing {gap:12px;}
+.is-playing .top-bar,.is-playing .hand-info-bar,.is-playing .activity-panel,.is-playing .turn-cue {
+  background:var(--surface);border:1px solid #a3c5b426;color:var(--ink);
+  box-shadow:none;border-radius:12px;
+}
+.is-playing .top-bar {display:flex;justify-content:flex-start;align-items:center;gap:18px;min-width:0;}
+.is-playing .top-bar .phase-text {color:var(--ink);}
+.is-playing .top-bar .pot-text {margin-right:auto;color:var(--gold);}
+.is-playing .top-bar .sound-button {min-width:58px;color:var(--ink);border:1px solid var(--line);background:var(--light-panel);}
+.is-playing .top-bar #salonView {font-weight:600;color:var(--sage);}
+.is-playing .table.salon-table {
+  position:relative;display:block;isolation:isolate;min-width:0;min-height:0;padding:0;margin:0;
+  border:0;border-radius:16px;overflow:hidden;outline:none;
+  background:radial-gradient(ellipse 55% 64% at 50% 53%,#0a1714da 69%,transparent 82%),
+    linear-gradient(145deg,#233d33,#102b26 56%,#0f241f);
+  box-shadow:inset 0 0 0 1px #c7d7ca17;
+}
+.is-playing .table.salon-table::before,.is-playing .table.salon-table::after {content:none;}
+#salonCanvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+.is-playing .table.salon-table:not(.is-3d) {
+  background:radial-gradient(ellipse at 48% 45%,#136b50,#04392f);
+  box-shadow:inset 0 0 0 2px #ae8347,inset 0 0 0 7px #173c31,inset 0 0 0 8px #b68a4866;
+}
+.salon-table:not(.is-3d) .card {border-radius:5px;overflow:hidden;}
+.salon-table:not(.is-3d) .card .card-suit {font-size:min(calc(var(--hand-h,var(--board-h)) * .44),32px);line-height:1;}
+.salon-table:not(.is-3d) .card .card-rank {font-size:min(calc(var(--hand-h,var(--board-h)) * .37),26px);line-height:1;}
+.salon-table:not(.is-3d) .hole-cards .card {margin:0 1px;}
+/* Transparent card elements retain spoken ranks, hit targets and the native
+   room interaction flow. Compatibility mode restores their original style. */
+.is-3d #dealingStage,.is-3d #chipFlightLayer,.is-3d .card,.is-3d .river-chip-stack {opacity:0!important;pointer-events:none;animation:none!important;}
+.is-3d .card::before,.is-3d .card::after {content:none!important;}
+.salon-table #playersTop,.salon-table #playersBottom {display:contents;}
+.is-playing .salon-table .player-card {
+  position:absolute;left:var(--seat-x);top:var(--seat-y);transform:translateX(-50%);
+  width:var(--plate-w);height:var(--plate-h);max-width:none;min-height:0;
+  z-index:3;margin:0;padding:4px 6px;overflow:visible;
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr 1fr 1fr;align-items:center;
+  border:1px solid #78b6a388;border-radius:13px;cursor:pointer;
+  background:linear-gradient(155deg,#183f37f5,#0c2824f0 72%);
+  box-shadow:0 5px 12px #0e211b54,inset 0 1px #dcecdf13;
+  transition:border-color .16s,box-shadow .16s;
+}
+.is-playing .salon-table .player-card:hover,.is-playing .salon-table .player-card:focus-visible {border-color:var(--sage);}
+.is-playing .salon-table .player-card.is-self {background:linear-gradient(135deg,#136650,#114639);border-color:#71dfb4;}
+.is-playing .salon-table .player-card.active {
+  border-color:#ffc767;background:linear-gradient(135deg,#75501e,#48341b 80%);
+  box-shadow:0 0 0 2px #eddba54d,0 0 24px #e2cea32b,inset 0 1px #f4eed64a,0 6px 16px #0006;
+}
+.is-playing .salon-table .player-card.active::after {
+  content:'';position:absolute;top:0;left:31%;width:38%;height:2px;
+  background:#ffe0a0;border-radius:4px;box-shadow:0 1px 8px #f6ad48;
+}
+.is-playing .salon-table .player-card.folded {opacity:.73;filter:none;}
+.salon-table .player-card .player-name {min-width:0;display:flex;justify-content:center;align-items:center;gap:5px;font-size:13px;font-weight:550;line-height:1.2;color:var(--ink);white-space:nowrap;}
+.salon-table .player-name .player-label {min-width:0;max-width:none;overflow:hidden;text-overflow:ellipsis;}
+.salon-table .player-name .player-avatar {flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:12px;width:18px;height:18px;margin:0;}
+.salon-table .player-name .player-position {font:600 10px/1.4 Georgia,serif;color:var(--muted);border:0;background:none;padding:0;flex:none;}
+.salon-table .player-card .player-chips {display:flex;justify-content:center;align-items:center;gap:5px;line-height:1.2;min-height:0;margin:0;color:#f7d897;font:600 14px/1.2 Georgia,serif;}
+.salon-table .player-card .player-chips::before {content:'';display:inline-block;width:10px;height:10px;border-radius:50%;border:1px dashed #ffe1a2;box-shadow:inset 0 0 0 2px #9e5b23;background:#db9e49;}
+.salon-table .player-card .player-chips strong {white-space:nowrap;}
+.is-playing .salon-table .player-card .player-action {
+  display:flex;align-items:center;justify-content:center;flex-wrap:nowrap;
+  gap:3px;background:#0c231c42;color:#c4d1cb;min-height:0;min-width:0;height:100%;
+  line-height:1.1;font-size:11px;border:0;border-radius:5px;margin:0;padding:0 2px;
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.is-playing .salon-table .player-card :is(.move-call,.move-check) {color:#94f6c5;}
+.is-playing .salon-table .player-card .move-raise {color:#ffda87;background:#633f16;}
+.is-playing .salon-table .player-card .move-allin,.is-playing .salon-table .allin .player-action {color:#ffe5cb;background:#8f392e;}
+.salon-table .player-action .player-action-amount {white-space:nowrap;font-weight:600;}
+.salon-table .player-card .player-bet {display:none;}
+.is-playing .salon-table .player-card:has(.player-bet) .move-waiting {display:none;}
+.is-playing .salon-table .player-card .move-waiting + .player-bet {
+  display:block;font-size:11px;line-height:1.2;white-space:nowrap;margin:0;
+  color:#ccdfd5;background:#0c231c42;border-radius:5px;
+}
+.salon-table .player-card .hole-cards {
+  position:absolute;left:calc(50% + var(--inward));top:var(--hand-y);transform:translate(-50%,-50%);
+  display:flex;align-items:center;justify-content:center;width:max-content;min-height:0;
+  height:var(--hand-h);margin:0;padding:0;gap:0;
+}
+.is-playing .salon-table .hole-cards .card {width:var(--hand-w);height:var(--hand-h);}
+.salon-table .hole-cards .sitting-out {color:#e6daba;text-shadow:0 1px 3px #000;font-size:10px;max-width:var(--plate-w);white-space:normal;}
+.salon-table .player-card .dealer-btn,.salon-table .player-card .self-seat-label {
+  position:absolute;top:-3px;right:-3px;left:auto;display:grid;place-items:center;
+  font-size:10px;line-height:1;min-width:0;width:18px;height:18px;padding:0;
+  background:var(--gold);color:#372811;border:1px solid #f4cf85;border-radius:50%;
+  box-shadow:0 1px 4px #0006;
+}
+.salon-table .player-card .self-seat-label {left:-3px;right:auto;color:#113532;border-color:#96f7d4;background:#6cddb2;border-radius:6px 0;}
+.salon-table .player-card .private-card-note {position:absolute;bottom:0;left:50%;transform:translateX(-50%);background:#4a4637;white-space:nowrap;border-radius:5px;padding:2px 5px;}
+.salon-table .table-center {position:absolute;display:block;inset:0;margin:0;padding:0;pointer-events:none;}
+.salon-table #communityCards,.salon-table #potDisplay,.salon-table #actionAnnouncement {
+  position:absolute;top:var(--board-y);left:50%;transform:translate(-50%,-50%);margin:0;
+  padding:0;width:max-content;min-height:0;z-index:2;
+}
+.salon-table #communityCards,.salon-table .runout-board {display:flex;align-items:center;justify-content:center;gap:var(--board-gap);}
+.salon-table #communityCards:has(.runout-board) {flex-direction:column;flex-wrap:nowrap;gap:4px;}
+.salon-table .runout-board {position:relative;flex-basis:auto;}
+.salon-table .runout-board small {position:absolute;right:103%;white-space:nowrap;color:#ede9dc;}
+.salon-table #communityCards .card {width:var(--board-w);height:var(--board-h);margin:0;min-height:0;}
+.salon-table #potDisplay {
+  top:var(--pot-y);gap:7px;background:#102f26f2;border:1px solid #d4a357be;
+  border-radius:22px;color:var(--muted);line-height:1;font-size:12px;padding:3px 15px;
+}
+.salon-table #potAmount {color:#ffcf76;font:600 17px/1 Georgia,serif;}
+.salon-table #potDisplay .river-chip-stack {position:absolute;right:110%;}
+.salon-table #actionAnnouncement {top:var(--news-y);font-size:13px;color:#f1eddf;text-shadow:0 2px 3px #031917;max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.45;}
+.salon-table #rulesBadge {left:14px;top:10px;transform:none;font-size:10px;color:var(--muted);letter-spacing:1px;}
+.salon-table.salon-full #rulesBadge,.salon-table.salon-mobile #rulesBadge,.salon-table.salon-small #rulesBadge {visibility:hidden;}
+.is-playing #gameScreen:has(.salon-table) {position:relative;}
+.is-playing #gameScreen:has(.salon-table) #handInfoBar {font-variant-numeric:tabular-nums;}
+.is-playing #gameScreen:has(.salon-table) .action-panel:empty {display:flex;align-items:center;justify-content:center;}
+.is-playing #gameScreen:has(.salon-table) .action-panel:empty::before {
+  content:'♠   ' attr(data-rules) '   ♠';font-size:11px;letter-spacing:1px;color:#aabcb2;
+  width:100%;text-align:center;white-space:pre;
+}
+.is-playing #gameScreen:has(.runout-panel:not([hidden])) .action-panel:empty {display:none;}
+.is-playing .salon-table .player-card.active::before {content:none;}
+@media(min-width:1024px) and (min-height:701px) {
+  .is-playing #gameScreen :is(.turn-cue .action-hint,.hand-info-bar,.top-bar>span) {font-size:13px;}
+  .is-playing #gameScreen .top-bar .phase-text {letter-spacing:2px;}
+  .is-playing .activity-panel .chat-box,.is-playing .activity-panel #historyCount {font-size:13px;}
+}
+
+.is-playing .salon-table:is(.salon-mobile,.salon-small) .player-card {padding:2px 3px;border-radius:9px;}
+.salon-table:is(.salon-mobile,.salon-small) .player-card .player-name {font-size:10px;gap:2px;}
+.salon-table:is(.salon-mobile,.salon-small) .player-name .player-position {font-size:8px;}
+.salon-table:is(.salon-mobile,.salon-small) .player-name .player-avatar {width:13px;height:13px;font-size:9px;}
+.salon-table:is(.salon-mobile,.salon-small) .player-card .player-chips {font-size:11px;gap:2px;}
+.salon-table:is(.salon-mobile,.salon-small) .player-card .player-chips::before {width:6px;height:6px;}
+.is-playing .salon-table:is(.salon-mobile,.salon-small) .player-card .player-action {font-size:9px;gap:1px;}
+.is-playing .salon-table:is(.salon-mobile,.salon-small) .player-card .move-waiting + .player-bet {font-size:9px;}
+.salon-table:is(.salon-mobile,.salon-small) .player-card :is(.dealer-btn,.self-seat-label) {top:-3px;width:13px;height:13px;font-size:8px;}
+.salon-table:is(.salon-mobile,.salon-small) #potDisplay {font-size:10px;gap:4px;padding:2px 9px;}
+.salon-table:is(.salon-mobile,.salon-small) #potAmount {font-size:12px;}
+.salon-table:is(.salon-mobile,.salon-small) #actionAnnouncement {font-size:10px;max-width:95%;}
+.salon-table.salon-small.salon-mobile .player-name .player-avatar,
+.salon-table.salon-mobile .salon-wing .player-name .player-avatar {width:12px;height:12px;font-size:9px;}
+.salon-table.salon-wings #actionAnnouncement {max-width:52%;}
+.salon-table.salon-wings .runout-board small {right:101%;writing-mode:vertical-rl;letter-spacing:-1px;}
+.salon-table.salon-wings.salon-mobile .salon-wing .player-action {font-size:8px;}
+.salon-table.salon-wings.salon-mobile .salon-wing .player-chips {font-size:10px;}
+.salon-table.salon-wings.salon-mobile .salon-wing .player-chips::before {display:none;}
+.salon-table.salon-wings.salon-mobile .salon-wing .player-position {font-size:7px;}
+.salon-table.salon-wings.salon-mobile #actionAnnouncement {font-size:9px;}
+.is-playing .salon-table.salon-short .player-card {padding-block:0;}
+.salon-table.salon-short .player-name .player-avatar {width:10px;height:10px;font-size:8px;}
+.salon-table.salon-short .player-card .player-chips {font-size:9px;}
+.salon-table.salon-wings.salon-mobile .runout-board small {font-size:8px;right:100%;}
+.salon-table.salon-tight #potDisplay {font-size:9px;padding-block:0;}
+.salon-table.salon-tight #potAmount {font-size:10px;}
+.salon-table.salon-tight #actionAnnouncement {font-size:9px;}
+.is-playing .activity-panel {padding:13px;gap:9px;}
+.is-playing .activity-panel .chat-box {background:#16262070;border-color:#63786c44;}
+.is-playing .turn-cue[data-active=true] {background:linear-gradient(98deg,#574422,#18382d);border-color:#d4a555;}
+.is-playing .turn-cue[data-active=true] #turnProgress {background:var(--brass);}
+.is-playing .action-panel .action-btn {border-radius:11px;font-size:14px;}
+.is-playing .action-panel .action-raise,.is-playing .chat-send {background:var(--brass);border-color:var(--gold);color:var(--river-accent-ink);}
+.is-playing .action-panel :is(.action-call,.action-check,.action-confirm) {background:linear-gradient(135deg,#167457,#0a503f);border-color:#53b491;}
+.is-playing .action-panel .action-allin {color:#fff0df;background:linear-gradient(135deg,#a44135,#752c2d);border-color:#e2835a;}
+.is-playing #gameScreen {align-self:stretch;max-width:none;min-width:0;}
+.is-playing #gameScreen:has(.salon-table) {grid-template-rows:auto minmax(0,1fr) auto auto minmax(51px,auto) auto;grid-template-columns:minmax(0,1fr);}
+.is-playing #gameScreen:has(.salon-table) .action-panel {grid-row:5;}
+.is-playing #gameScreen:has(.salon-table) .runout-panel:not([hidden]) {grid-row:5;grid-column:1;}
+@media(max-width:767px),(max-height:700px) {
+  .play-workspace.is-playing {gap:5px;}
+  .is-playing .activity-panel {padding:6px;gap:4px;}
+  .is-playing .top-bar {padding:3px 6px;gap:7px;}
+  .is-playing .top-bar .sound-button {min-width:40px;font-size:10px;padding:3px 5px;}
+  .is-playing .top-bar #salonView::before {display:none;}
+  .is-playing .top-bar :is(.pot-text,.hand-num,.phase-text) {font-size:10px;letter-spacing:0;}
+  .is-playing .action-panel .action-btn {font-size:11px;padding:4px 2px;min-height:42px;}
+  .is-playing #gameScreen:has(.salon-table) {grid-template-rows:auto minmax(0,1fr) auto auto minmax(44px,auto) auto;}
+}
+@media(max-height:740px) {
+  .is-playing #gameScreen:has(.salon-table) {position:relative;}
+  .is-playing #gameScreen:has(.salon-table) .action-panel:has(.raise-slider) {
+    position:absolute;left:0;right:0;bottom:0;z-index:30;background:#132523;
+    border-radius:9px;box-shadow:0 -4px 15px #0007;
+  }
+}
+@media(max-height:485px) and (orientation:landscape) {
+  .play-workspace.is-playing {min-height:330px;grid-template-columns:minmax(0,1fr) min(27vw,235px);grid-template-rows:minmax(0,1fr);}
+  .is-playing #gameScreen:has(.salon-table) {gap:2px;}
+  .is-playing .turn-cue,.is-playing .hand-info-bar {min-height:22px;padding-block:1px;}
+  .is-playing .turn-cue .turn-seconds {font-size:13px;}
+  .is-playing .activity-panel {min-width:0;}
+}
+@media(max-width:365px) {
+  .is-playing .top-bar {gap:4px;}
+  .is-playing .top-bar .sound-button {min-width:33px;padding:3px;}
+  .salon-table.salon-mobile.salon-full .player-name .player-position {font-size:7px;}
+}

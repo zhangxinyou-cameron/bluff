@@ -125,11 +125,24 @@ const { passwordRecord } = require('../access');
     await host.locator('#dealingStage').waitFor({state:'hidden'});
     for (const [width, height] of sizes) {
       await host.setViewportSize({ width, height });
+      await host.waitForFunction(h=>parseInt(document.documentElement.style.getPropertyValue('--play-height'))===h,height);
+      // Allow the ResizeObserver to position plaques on the new canvas.
+      await host.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
       await fits(host, `eight-player table ${width}`);
       const cardOverflow = await host.locator('.player-card').evaluateAll(cards => cards.some(card => {
-        const outer = card.getBoundingClientRect();
+        // In perspective mode the card pair rests inside the rail, offset
+        // from its clickable plaque. Check both bounds and seat collisions.
+        const table=card.closest('.is-3d');
+        const outer = (table||card).getBoundingClientRect();
         return [...card.querySelectorAll('.hole-cards .card')].some(playingCard => {
           const rect = playingCard.getBoundingClientRect();
+          if(table){
+            const others=table.querySelectorAll('.player-card,#communityCards');
+            if([...others].some(el=>{
+              const b=el.getBoundingClientRect();
+              return rect.left<b.right&&rect.right>b.left&&rect.top<b.bottom&&rect.bottom>b.top;
+            }))return true;
+          }
           return rect.left < outer.left - 1 || rect.right > outer.right + 1;
         });
       }));

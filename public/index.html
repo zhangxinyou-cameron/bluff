@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#101b17">
-<title>THE RIVER · 河岸牌室</title>
+<title>THE RIVER 3D · 河岸牌室</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23112b29'/%3E%3Ctext x='16' y='25' text-anchor='middle' font-size='25' fill='%23e5bd79'%3E%E2%99%A0%3C/text%3E%3C/svg%3E">
 <script>
   const roomMatch = new URLSearchParams(location.search).get('leagueMatch');
   if (roomMatch !== null) {
@@ -18,12 +19,13 @@
 </script>
 <link rel="stylesheet" href="/table-bundle.css">
 <link rel="stylesheet" href="/river-theme.css">
+<link rel="stylesheet" href="/salon.css">
 <script src="/account-client.js" defer></script>
 <script src="/table-bundle.js" defer></script>
 </head>
 <body>
 <header class="site-header">
-  <div class="brand"><span class="brand-mark river-mark" aria-hidden="true">♠</span><div><span class="brand-name">THE RIVER</span><span class="brand-caption">河岸牌室</span></div></div>
+  <div class="brand"><span class="brand-mark river-mark" aria-hidden="true">♠</span><div><span class="brand-name">THE RIVER</span><span class="brand-caption">河岸牌室 · 3D</span></div></div>
   <div class="header-right">
     <span class="online-label"><span class="online-dot"></span>好友之间，好牌相见</span>
     <div class="sound-controls" aria-label="声音控制">
@@ -137,7 +139,7 @@
   <!-- 首页 -->
   <div id="homeScreen" class="home-screen">
     <div class="home-intro">
-      <h1>牌桌大厅</h1>
+      <h1>牌桌大厅 <span class="salon-edition">3D · SALON</span></h1>
       <div id="homeAccountLinks" hidden><a id="homeProfile" class="sound-button" href="/club.html?profile">个人档案</a> <a class="sound-button" href="/hands.html">☆ 我的手牌</a></div>
     </div>
     <div class="home-choices">
@@ -243,9 +245,12 @@
     <div class="top-bar">
       <span class="hand-num" id="handNum"></span>
       <span class="phase-text" id="phaseText"></span>
-      <span class="pot-text" id="potText"></span><button id="tableSocialBtn" class="sound-button" onclick="RiverTable.open()">互动 <span id="peekBadge"></span></button>
+      <span class="pot-text" id="potText"></span>
+      <button id="salonView" class="sound-button" type="button" hidden>3D</button>
+      <button id="tableSocialBtn" class="sound-button" onclick="RiverTable.open()">互动 <span id="peekBadge"></span></button>
     </div>
     <div class="table">
+      <canvas id="salonCanvas" width="1" height="1" aria-hidden="true" hidden></canvas>
       <div id="rulesBadge" class="rules-badge"></div><div id="reactionLayer" class="reaction-layer" aria-hidden="true"></div><div id="chipFlightLayer" class="chip-flight-layer" aria-hidden="true"></div>
       <div id="dealingStage" class="dealing-stage" hidden aria-live="polite"></div>
       <div class="players-top" id="playersTop"></div>
