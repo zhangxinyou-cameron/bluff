@@ -42,7 +42,7 @@ const compressedAssets = new Map();
 const versionedExtensions = new Set(['.css', '.js', '.svg', '.png', '.jpg', '.mp3', '.wav']);
 const tableBundles = new Map([
   ['table-bundle.css', ['styles.css', 'table-layout.css', 'social.css']],
-  ['table-bundle.js', ['poker-engine.js', 'avatars.js', 'table-page.js', 'session-client.js', 'table-ui.js', 'audio.js', 'salon-art.js', 'salon-gl.js', 'salon.js']],
+  ['table-bundle.js', ['poker-engine.js', 'avatars.js', 'table-page.js', 'session-client.js', 'table-ui.js', 'audio.js', 'salon-art.js', 'salon-looks.js', 'salon-gl.js', 'salon.js']],
 ]);
 const bundleContents = new Map();
 let assetVersion;

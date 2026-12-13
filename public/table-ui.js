@@ -190,6 +190,7 @@
   }
   function hideTurnNotice(){clearTimeout(noticeTimer);const notice=el('turnNotice');try{notice.hidePopover?.();}catch(_){}notice.hidden=true;}
   function showTurnNotice(game,seconds){
+    el('looksDialog')?.close();
     hideTurnNotice();const notice=el('turnNotice'),me=game.players.find(p=>p.id===mySeatId),need=Math.max(0,game.currentBet-me.currentBet);
     notice.querySelector('.turn-notice-eyebrow').textContent='YOUR TURN'+(me.position?' · '+me.position.label:'');
     el('turnNoticeDetail').textContent=need?`跟注 ${Math.min(need,me.chips)} · 加注 · 弃牌`:'过牌 · 加注 · 弃牌';el('turnNoticeSeconds').textContent=Math.ceil(seconds)+'s';notice.hidden=false;

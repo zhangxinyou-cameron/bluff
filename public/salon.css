@@ -58,8 +58,8 @@ body.in-game {background:var(--bg);}
 .is-playing .table.salon-table::before,.is-playing .table.salon-table::after {content:none;}
 #salonCanvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
 .is-playing .table.salon-table:not(.is-3d) {
-  background:radial-gradient(ellipse at 48% 45%,#136b50,#04392f);
-  box-shadow:inset 0 0 0 2px #ae8347,inset 0 0 0 7px #173c31,inset 0 0 0 8px #b68a4866;
+  background:radial-gradient(ellipse at 48% 45%,var(--cloth-light),var(--cloth-edge));
+  box-shadow:inset 0 0 0 2px #ae8347,inset 0 0 0 7px var(--rail),inset 0 0 0 8px #b68a4866;
 }
 .salon-table:not(.is-3d) .card {border-radius:5px;overflow:hidden;}
 .salon-table:not(.is-3d) .card .card-suit {font-size:min(calc(var(--hand-h,var(--board-h)) * .44),32px);line-height:1;}
@@ -231,4 +231,94 @@ body.in-game {background:var(--bg);}
   .is-playing .top-bar {gap:4px;}
   .is-playing .top-bar .sound-button {min-width:33px;padding:3px;}
   .salon-table.salon-mobile.salon-full .player-name .player-position {font-size:7px;}
+}
+
+/* Personal prints and felt. The preview uses the same ink and cloth as the table. */
+[data-looks] {white-space:nowrap;color:var(--gold);}
+.home-identity [data-looks] {min-height:44px;display:inline-flex;align-items:center;gap:9px;}
+.home-identity [data-looks]::before {
+  content:"";width:16px;height:23px;background:var(--river-back) center / 100% 100%;
+  transform:rotate(-12deg);border-radius:2px;
+}
+.in-game #waitLooks {display:none;}
+.is-playing .top-bar [data-looks] {color:var(--gold);}
+#looksDialog {
+  width:min(480px,calc(100% - 20px));max-width:none;max-height:calc(100dvh - 24px);
+  margin:auto;overflow:auto;overscroll-behavior:contain;padding:clamp(13px,4vw,22px);
+  background:linear-gradient(150deg,#1a3a32,#0d241f 81%);color:var(--ink);
+  border:1px solid #ac894f;border-radius:20px;box-shadow:0 24px 88px #020d0ca6;
+}
+#looksDialog::backdrop {background:#041613bd;backdrop-filter:blur(4px);}
+.looks-heading,.looks-actions,.looks-preview {display:flex;align-items:center;justify-content:space-between;}
+.looks-heading h2 {font:500 21px Georgia,"STSong","SimSun",serif;letter-spacing:.12em;margin:0;color:var(--ink);}
+.looks-heading form,.looks-actions {margin:0;}
+.looks-preview {
+  position:relative;isolation:isolate;overflow:hidden;
+  justify-content:space-evenly;height:128px;margin-top:12px;border-radius:12px;
+  background:radial-gradient(ellipse at 45% 52%,var(--cloth-light),var(--cloth-edge) 95%);
+  box-shadow:inset 0 0 0 1px #f5d28566;
+}
+.looks-preview::before {
+  content:"";position:absolute;inset:8px -20% -23%;z-index:-1;
+  border-radius:50%;border:1px solid #f7ca7e78;
+  box-shadow:0 0 0 9px var(--rail),0 0 0 10px #b38a51,inset 0 5px 18px #02111055;
+}
+.looks-fan {width:102px;height:82px;position:relative;top:6px;}
+.looks-fan i {
+  position:absolute;left:23px;width:56px;height:82px;border-radius:5px;
+  background:var(--river-back) center / 100% 100% no-repeat;
+  box-shadow:0 1px 0 #c19f61,0 5px 9px #0006;transform-origin:50% 94%;
+}
+.looks-fan i:first-child {transform:translate(-11px,2px) rotate(-19deg);}
+.looks-fan i:last-child {transform:translate(11px,2px) rotate(19deg);}
+.looks-caption {text-align:center;text-shadow:0 2px 5px #0008;transform:translateY(5px);}
+.looks-caption small {font:13px Georgia,serif;color:#f2d392;letter-spacing:.2em;}
+.looks-caption strong {display:block;margin-top:5px;font-size:16px;font-weight:500;}
+#looksDialog fieldset {margin:16px 0 0;min-width:0;border:0;padding:0;}
+#looksDialog legend {padding:0;font-size:13px;color:var(--gold);letter-spacing:.1em;margin-bottom:8px;}
+.looks-choices {display:grid;gap:6px;grid-template-columns:repeat(6,minmax(0,1fr));}
+#feltChoices {grid-template-columns:repeat(5,minmax(0,1fr));}
+.looks-choices label {
+  position:relative;display:grid;justify-items:center;gap:6px;border:1px solid #52726485;border-radius:9px;
+  background:#081e1980;color:var(--muted);font-size:12px;padding:8px 2px 6px;cursor:pointer;
+}
+.looks-choices label:has(:checked) {border-color:#e6b55f;color:#ffd78c;background:#a9803c24;}
+.looks-choices label:has(:checked)::after {
+  content:"✓";position:absolute;right:-3px;top:-5px;border-radius:50%;background:#edc477;color:#17231f;
+  width:16px;height:16px;text-align:center;font:bold 11px/16px system-ui;
+}
+.looks-choices input {position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;}
+.looks-choices label:has(:focus-visible) {outline:2px solid var(--sage);outline-offset:2px;}
+.looks-choices i {width:80%;max-width:44px;aspect-ratio:144/210;border-radius:4px;background-size:100% 100%;box-shadow:0 2px 4px #0004;}
+#feltChoices i {
+  width:88%;max-width:54px;aspect-ratio:1.65;border-radius:50%;
+  background:radial-gradient(ellipse,var(--cloth-light) 12%,var(--cloth-edge) 92%);
+  border:1px solid #d9b26c99;box-shadow:0 2px 0 #6b4223;
+}
+#looksHint {margin:15px 0 12px;font-size:12px;color:var(--muted);}
+.looks-actions {gap:10px;}
+.looks-actions button {min-height:43px;flex:1;border:1px solid var(--line);background:var(--deep);color:var(--ink);border-radius:10px;font:inherit;cursor:pointer;}
+#looksDone {background:var(--brass);color:var(--river-accent-ink);border-color:var(--gold);font-weight:600;flex:1.5;}
+@media(max-width:520px){
+  .home-identity .room-code-input {flex-basis:calc(100% - 90px);max-width:none;}
+  .home-identity #homeAvatarBtn,.home-identity [data-looks] {flex:1;justify-content:center;}
+  .looks-choices {gap:4px;}
+  .looks-choices label {font-size:11px;}
+  .looks-caption strong {font-size:14px;}
+}
+@media(max-height:610px){
+  .looks-preview {height:84px;}
+  .looks-fan {top:2px;transform:scale(.68);}
+  #looksDialog fieldset {margin-top:10px;}
+}
+@media(max-height:460px) and (orientation:landscape){
+  #looksDialog {width:min(690px,calc(100% - 24px));padding:12px 16px;}
+  #looksDialog[open] {display:grid;grid-template-columns:32% 1fr;gap:8px 18px;}
+  .looks-heading,.looks-actions {grid-column:1 / -1;}
+  .looks-preview {grid-row:2 / 4;flex-direction:column;height:auto;margin:0;}
+  #looksDialog fieldset,#looksHint {margin:0;}
+  #looksDialog legend {margin-bottom:4px;}
+  #looksHint {grid-column:1 / -1;}
+  .looks-choices i {max-width:30px;}
+  #feltChoices i {max-width:42px;}
 }

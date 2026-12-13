@@ -35,9 +35,13 @@ const {passwordRecord}=require('../access');
     return page;
   }
   async function checkBacks(page,selector){
-    const results=await page.locator(selector).evaluateAll(async elements=>{
-      return Promise.all(elements.map(async element=>{
-        const css=getComputedStyle(element),image=css.backgroundImage;
+    // A WebSocket update can replace every seat while the images decode.
+    // Capture all styles and sizes together, before awaiting any decoders.
+    const results=await page.evaluate(async query=>{
+      const cards=Array.from(document.querySelectorAll(query),element=>({
+        image:getComputedStyle(element).backgroundImage,width:element.clientWidth,height:element.clientHeight
+      }));
+      return Promise.all(cards.map(async ({image,width,height})=>{
         const match=image.match(/url\(["']?(data:image\/svg\+xml,[^"')]+)["']?\)/);
         if(!match)return {inline:false,image};
         const picture=new Image();picture.src=match[1];await picture.decode();
@@ -46,9 +50,9 @@ const {passwordRecord}=require('../access');
         const pixels=context.getImageData(0,0,96,132).data;
         let gold=0;
         for(let index=0;index<pixels.length;index+=4)if(pixels[index]>140&&pixels[index+1]>110&&pixels[index+2]<190&&pixels[index+3]>220)gold++;
-        return {inline:true,gold,width:element.clientWidth,height:element.clientHeight};
+        return {inline:true,gold,width,height};
       }));
-    });
+    },selector);
     assert.ok(results.length>0,selector+' should exist');
     assert.ok(results.every(result=>result.inline&&result.gold>300&&result.width>0&&result.height>0),JSON.stringify(results));
   }
@@ -61,10 +65,10 @@ const {passwordRecord}=require('../access');
     for(const width of [390,1280]){
       const host=await open(width),code=await host.locator('#displayRoomCode').textContent(),guest=await open(width,code);
       await host.locator('#startBtn').click();
-      for(const page of [host,guest]){
+      await Promise.all([host,guest].map(async page=>{
         await page.locator('.deal-deck').waitFor();
         await checkBacks(page,'.deal-deck,.flying-card,.card-back');
-      }
+      }));
       for(const page of [host,guest]){
         await page.locator('#dealingStage').waitFor({state:'hidden'});
         await checkBacks(page,'.card-back');
@@ -80,7 +84,7 @@ const {passwordRecord}=require('../access');
     }
     assert.equal(externalRequests,0,'Card backs must not wait for a separate image request');
     assert.deepEqual(errors,[]);
-    console.log('Card backs passed for 2 cold clients at mobile and desktop widths, blocked external artwork, dealing, first round, reload and the embedded sunset.');
+    console.log('Card backs passed for 2 cold clients at mobile and desktop widths, blocked external artwork, dealing, first round, reload and the embedded spade.');
   }finally{
     await browser.close();
     for(const socket of wss.clients)socket.terminate();

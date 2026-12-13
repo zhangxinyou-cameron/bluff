@@ -59,7 +59,7 @@
   </div>
 </dialog>
 <section id="sessionToolbar" class="session-toolbar" hidden aria-label="本场规则和银行">
-  <div><span class="panel-kicker" id="sessionMode"></span><span id="sessionStatus" class="session-status" role="status"></span><button id="inviteTableBtn" class="sound-button" onclick="copyTableInvite()">邀请入桌</button></div>
+  <div><span class="panel-kicker" id="sessionMode"></span><span id="sessionStatus" class="session-status" role="status"></span><button id="inviteTableBtn" class="sound-button" onclick="copyTableInvite()">邀请入桌</button> <button id="waitLooks" class="sound-button" type="button" data-looks aria-haspopup="dialog">牌桌外观</button></div>
   <div class="session-actions"><label class="mode-control">牌制 <select id="tableDeckMode" class="mini-select" onchange="RiverTable.setMode(this.value)"><option value="auto">自动人数</option><option value="short">36张短牌</option><option value="standard">52张标准</option></select></label><label class="mode-control">底注规则 <select id="tableBlindMode" class="mini-select" onchange="RiverTable.setBlinds(this.value)" title="可选全员底注，或庄家左手第一位1倍、第二位半倍"><option value="auto">默认：随牌制</option><option value="ante">全员底注＋庄家盲注</option><option value="position">下家1倍 / 下下家半倍</option></select></label><button id="avatarBtn" class="sound-button" onclick="RiverTable.openAvatar()" aria-haspopup="dialog">我的头像</button><button id="managePlayersBtn" class="sound-button" onclick="RiverTable.open()">玩家管理</button><button id="bankBtn" class="sound-button" onclick="openBank()" aria-haspopup="dialog">银行</button><button id="finishSessionBtn" class="sound-button" onclick="finishSession()">结算整局</button><button id="closeRoomBtn" class="sound-button" onclick="RiverSession.command('closeRoom')">关闭房间</button><button id="awayBtn" class="sound-button" onclick="RiverSession.leave({permanent:true})">退出本场</button></div>
 </section>
 <dialog id="bankDialog" class="bank-dialog" aria-labelledby="bankTitle">
@@ -109,6 +109,23 @@
   <label class="field-label" for="peekThresholdAmount">最低小费（虚拟筹码）</label><input id="peekThresholdAmount" class="room-code-input" type="number" min="0" step="1" inputmode="numeric" value="0">
   <p class="avatar-note">门槛向全桌公开，只影响后续申请。0表示免费申请也自动同意；关闭则全部手动确认。低于门槛仍会弹窗，只有已弃牌或无筹码观战者可申请，小费按原规则于本手结算后支付。</p>
   <button id="savePeekThreshold" class="home-btn btn-create" onclick="RiverTable.savePeekSettings()">保存门槛</button>
+</dialog>
+<dialog id="looksDialog" aria-labelledby="looksTitle" aria-describedby="looksHint">
+  <header class="looks-heading">
+    <h2 id="looksTitle">牌桌外观</h2>
+    <form method="dialog"><button class="social-close" aria-label="关闭外观设置" autofocus>×</button></form>
+  </header>
+  <div class="looks-preview">
+    <div class="looks-fan" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="looks-caption"><small>THE RIVER</small><strong id="looksPair" aria-live="polite"></strong></div>
+  </div>
+  <fieldset><legend>牌背</legend><div id="backChoices" class="looks-choices"></div></fieldset>
+  <fieldset><legend>桌布</legend><div id="feltChoices" class="looks-choices"></div></fieldset>
+  <p id="looksHint">选择后立即生效，只影响你在本机的画面。</p>
+  <form method="dialog" class="looks-actions">
+    <button type="button" id="looksReset">恢复默认</button>
+    <button id="looksDone">完成</button>
+  </form>
 </dialog>
 <dialog id="avatarDialog" class="avatar-dialog" aria-labelledby="avatarTitle">
   <header class="avatar-header"><div><span class="social-eyebrow">YOUR TABLE IDENTITY</span><h2 id="avatarTitle">选择你的头像</h2></div><button class="social-close" onclick="document.getElementById('avatarDialog').close()" aria-label="关闭头像选择">×</button></header>
@@ -165,6 +182,7 @@
       <label class="field-label" for="nameInput">牌桌昵称</label>
       <input class="room-code-input" id="nameInput" placeholder="输入你的昵称" maxlength="32" autocomplete="nickname"/>
       <button id="homeAvatarBtn" class="sound-button home-avatar-button" type="button" onclick="RiverTable.openAvatar()" aria-haspopup="dialog">选择头像</button>
+      <button type="button" class="sound-button" data-looks aria-haspopup="dialog">牌桌外观</button>
     </div>
     <p class="subtitle home-feedback" role="status"></p>
   </div>
@@ -247,6 +265,7 @@
       <span class="phase-text" id="phaseText"></span>
       <span class="pot-text" id="potText"></span>
       <button id="salonView" class="sound-button" type="button" hidden>3D</button>
+      <button class="sound-button" type="button" data-looks aria-haspopup="dialog">外观</button>
       <button id="tableSocialBtn" class="sound-button" onclick="RiverTable.open()">互动 <span id="peekBadge"></span></button>
     </div>
     <div class="table">

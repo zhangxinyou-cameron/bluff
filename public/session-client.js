@@ -799,6 +799,7 @@
     identity=value;
     if(!identity.profile)return;
     const {uid,name,avatar}=identity.profile;
+    window.RiverLooks?.useProfile(uid);
     try{
       const previousUid=localStorage.getItem('river_profile_uid');
       if(previousUid&&previousUid!==uid){

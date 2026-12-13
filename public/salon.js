@@ -169,7 +169,7 @@
   }
   function paint(time){
     const {w,h,seats,handH,boardW,boardH,boardSpan,mid,pitch,potY,chipR,multi,band,wings}=layout;
-    scene.begin();
+    scene.begin(window.RiverLooks.current);
     let moving=false;
     function roll(id){
       const t=flips.get(id);
@@ -313,7 +313,7 @@
   if(window.ResizeObserver)new ResizeObserver(()=>sync()).observe(table);
   else window.addEventListener('resize',()=>sync(true));
   window.RiverSalon={
-    update,hide,
+    update,hide,redraw:request,
     bet(event){
       if(visible()&&!reduced.matches) {
         flights.push({time:performance.now(),duration:event.shoved?830:510,seatId:event.seatId,shoved:event.shoved});

@@ -1,21 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="96" height="132" viewBox="0 0 144 210" preserveAspectRatio="none">
-  <defs>
-    <linearGradient id="sky" x2="0" y2="1">
-      <stop stop-color="#124568"/>
-      <stop offset=".5" stop-color="#288986"/>
-      <stop offset="1" stop-color="#123545"/>
-    </linearGradient>
-    <clipPath id="edge"><rect x="2" y="2" width="140" height="206" rx="11"/></clipPath>
-  </defs>
-  <g clip-path="url(#edge)">
-    <rect width="144" height="210" fill="url(#sky)"/>
-    <circle cx="72" cy="78" r="21" fill="#ffb64e"/>
-    <path fill="#63b59e" d="M0 112 Q55 68 111 96 L144 97 V210 H0Z"/>
-    <path fill="#126468" d="M0 105 Q49 117 78 99 T144 82 V210 H0Z"/>
-    <path fill="#102f41" d="M0 87 Q50 95 92 107 T144 113 V210 H0Z"/>
-    <path stroke="#f6c568" stroke-width="2" d="M18 115h108 M50 121h44 M60 126h38 M60 131h32 M54 136h26 M56 141h20 M67 146h14"/>
-    <path fill="#e6ae53" d="M72 167c-4 4-9 7-9 11 0 4 5 6 8 2l-3 5h8l-3-5c3 4 8 2 8-2 0-4-5-7-9-11Z"/>
-  </g>
-  <rect stroke="#dfb361" stroke-width="4" x="4" y="4" width="136" height="202" rx="10" fill="none"/>
-  <rect stroke="#ffdc8c" stroke-width="1.5" x="10" y="10" width="124" height="190" rx="6" fill="none"/>
+  <defs><linearGradient id="ink" x2="0" y2="1"><stop stop-color="#213044"/><stop offset="1" stop-color="#101924"/></linearGradient></defs>
+  <rect x="4" y="4" width="136" height="202" rx="10" fill="url(#ink)" stroke="#ddb86e" stroke-width="4"/>
+  <path fill="#ddb86e" d="M72 71C60 86 43 93 43 108C43 124 61 129 69 117Q68 130 60 136H84Q76 130 75 117C83 129 101 124 101 108C101 93 84 86 72 71Z M72 25l4 6-4 6-4-6z M72 173l4 6-4 6-4-6z"/>
 </svg>

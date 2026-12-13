@@ -27,6 +27,7 @@
   in vec4 tint;
   flat in int material;
   uniform sampler2D atlas;
+  uniform vec3 feltEdge, feltLight, leather;
   out vec4 frag;
   float grain(vec2 p) {
     vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -42,14 +43,14 @@
       float r=length(pow(abs(st),vec2(1.70)));
       float light=exp(-dot(st+vec2(.12,.08),st+vec2(.12,.08))*1.45);
       float weave=grain(gl_FragCoord.xy)*.027;
-      vec3 cloth=mix(vec3(.018,.166,.148),vec3(.045,.389,.294),light);
+      vec3 cloth=mix(feltEdge,feltLight,light);
       cloth+=vec3(.062,.054,.012)*exp(-5.*dot(st+vec2(.46,.41),st+vec2(.46,.41)));
       c.rgb=cloth*(1.-smoothstep(.89,1.04,r)*.38)+weave;
     } else if(material==3) {
       float fiber=sin(st.y*2.3+sin(st.x*.033)*2.3+sin(st.x*.009+st.y*.8));
       c.rgb*=.94+.075*fiber+.11*grain(gl_FragCoord.xy);
     } else if(material==4) {
-      c.rgb+=grain(gl_FragCoord.xy)*.032;
+      c.rgb=c.rgb*leather+grain(gl_FragCoord.xy)*.032;
     } else if(material==5) {
       float d=length(max(abs(st)-vec2(.57,.54),0.));
       c.a*=1.-smoothstep(.10,.46,d);
@@ -272,6 +273,10 @@
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     const lens=gl.getUniformLocation(program,'lens'),frame=gl.getUniformLocation(program,'frame');
+    const feltEdge=gl.getUniformLocation(program,'feltEdge'),feltLight=gl.getUniformLocation(program,'feltLight');
+    const leather=gl.getUniformLocation(program,'leather');
+    const baseRail=rgb(window.RiverArt.felts[0].rail);
+    let currentFelt,backUV;
     const atlas=window.RiverPrint(),palette=atlas.palette.map(rgb);
     gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas.sheet);
@@ -320,7 +325,7 @@
       const sr=Math.sin(roll)*(roll>Math.PI/2 ? -1 : 1);
       const lift=a*Math.abs(sr)+depth*.5;
       const back=roll>Math.PI/2||face==null;
-      const uv=atlas.rects[back?'back':face.suit*13+face.rank-2];
+      const uv=back?backUV:atlas.rects[face.suit*13+face.rank-2];
       const point=(u,v,t)=>[x+co*(u*a*cr+t*sr)-si*b*v,y+si*(u*a*cr+t*sr)+co*b*v,z+lift-u*a*sr+t*cr];
       const shade=.91+.09*cr;
       const color=tint(white,muted ? .58 : shade);
@@ -365,7 +370,16 @@
       }
     }
     return {resize,stamp,card,stack,slot,margin:(x,side)=>cam.margin(x,side),
-      begin(){items.used=0;},
+      begin({back,felt}){
+        items.used=0;
+        backUV=atlas.rects['back-'+back.id];
+        if(currentFelt!==felt){
+          gl.uniform3fv(feltEdge,rgb(felt.edge).slice(0,3));
+          gl.uniform3fv(feltLight,rgb(felt.light).slice(0,3));
+          gl.uniform3fv(leather,rgb(felt.rail).slice(0,3).map((v,i)=>v/baseRail[i]));
+          currentFelt=felt;
+        }
+      },
       finish(){
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         table.draw();items.send(true);items.draw();
