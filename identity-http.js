@@ -60,6 +60,23 @@ async function identityHttp(req, res, access, accounts, stats, leagues, rooms, r
     } else json(res, { message: '请先登录个人账号' }, 401);
     return true;
   }
+  if(pathname==='/api/shop'){
+    if(req.method==='GET')json(res,await stats.shop.catalog(uid,url.searchParams.has('refresh')));
+    else if(post){
+      const data=await readBody(req);
+      if(accounts.session(req,access.token(req))?.uid!==uid||!access.authenticated(req))throw error(401,'请重新登录');
+      json(res,await stats.shop.change(uid,data));
+    }else throw error(405,'请求方式无效');
+    return true;
+  }
+  if(pathname==='/api/skin' && req.method==='GET'){
+    const p=url.searchParams;
+    if(p.get('uid')!==uid)throw error(403,'账号不匹配');
+    const skin=await stats.shop.asset(uid,p.get('kind'),p.get('id'),p.get('version'));
+    res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, max-age=31536000, immutable'});
+    res.end(JSON.stringify(skin));
+    return true;
+  }
   if (post && pathname === '/api/account/logout') {
     await readBody(req);
     revoke(token => token === session.token);
@@ -96,7 +113,9 @@ async function identityHttp(req, res, access, accounts, stats, leagues, rooms, r
         return { uid: row.uid, operationMatches: 1, operationRating: operationRating(row.values, estimates, ratingVersion),
           title: title(row.values, ratingVersion, estimates) };
       })).map(row => [row.uid, row])) : new Map();
-      json(res, { ...summary, ratingVersion, players: players.map(({ metrics, imageStats, ...row }) => {
+      const leagueCoins=report.coinVersion===1&&report.leagueCode&&players.some(p=>p.uid===uid)
+        ?stats.shop.receipt(uid,report.id).earned:undefined;
+      json(res, { ...summary, leagueCoins, ratingVersion, players: players.map(({ metrics, imageStats, ...row }) => {
         const image = playerImage(imageStats);
         if (ratingVersion >= FIRST_OPERATION_VERSION) {
           const { operationRating, operationPlace, title: styleTitle } = operations.get(row.uid);

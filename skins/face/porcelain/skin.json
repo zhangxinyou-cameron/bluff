@@ -1,0 +1,11 @@
+{
+  "name": "青花",
+  "price": 2,
+  "colors": {
+    "top": "#ffffff",
+    "bottom": "#d9ecfa",
+    "trim": "#3573a4",
+    "black": "#10365d",
+    "red": "#b72243"
+  }
+}

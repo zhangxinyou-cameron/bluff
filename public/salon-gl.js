@@ -28,6 +28,7 @@
   flat in int material;
   uniform sampler2D atlas;
   uniform vec3 feltEdge, feltLight, leather;
+  uniform bool patterned;
   out vec4 frag;
   float grain(vec2 p) {
     vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -44,6 +45,10 @@
       float light=exp(-dot(st+vec2(.12,.08),st+vec2(.12,.08))*1.45);
       float weave=grain(gl_FragCoord.xy)*.027;
       vec3 cloth=mix(feltEdge,feltLight,light);
+      if(patterned){
+        vec4 printColor=texture(atlas,(vec2(768.,1794.)+st*vec2(511.,243.))/2048.);
+        cloth=mix(cloth,printColor.rgb,printColor.a*.60);
+      }
       cloth+=vec3(.062,.054,.012)*exp(-5.*dot(st+vec2(.46,.41),st+vec2(.46,.41)));
       c.rgb=cloth*(1.-smoothstep(.89,1.04,r)*.38)+weave;
     } else if(material==3) {
@@ -275,8 +280,9 @@
     const lens=gl.getUniformLocation(program,'lens'),frame=gl.getUniformLocation(program,'frame');
     const feltEdge=gl.getUniformLocation(program,'feltEdge'),feltLight=gl.getUniformLocation(program,'feltLight');
     const leather=gl.getUniformLocation(program,'leather');
-    const baseRail=rgb(window.RiverArt.felts[0].rail);
-    let currentFelt,backUV;
+    const patterned=gl.getUniformLocation(program,'patterned');
+    const baseRail=rgb(window.RiverArt.base.felt.rail);
+    let currentFelt,currentBack=window.RiverLooks.current.back,currentFace=window.RiverLooks.current.face;
     const atlas=window.RiverPrint(),palette=atlas.palette.map(rgb);
     gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas.sheet);
@@ -325,7 +331,7 @@
       const sr=Math.sin(roll)*(roll>Math.PI/2 ? -1 : 1);
       const lift=a*Math.abs(sr)+depth*.5;
       const back=roll>Math.PI/2||face==null;
-      const uv=back?backUV:atlas.rects[face.suit*13+face.rank-2];
+      const uv=back?atlas.rects.back:atlas.rects[face.suit*13+face.rank-2];
       const point=(u,v,t)=>[x+co*(u*a*cr+t*sr)-si*b*v,y+si*(u*a*cr+t*sr)+co*b*v,z+lift-u*a*sr+t*cr];
       const shade=.91+.09*cr;
       const color=tint(white,muted ? .58 : shade);
@@ -370,15 +376,29 @@
       }
     }
     return {resize,stamp,card,stack,slot,margin:(x,side)=>cam.margin(x,side),
-      begin({back,felt}){
+      begin({back,felt,face}){
         items.used=0;
-        backUV=atlas.rects['back-'+back.id];
+        let changed=false;
+        if(currentBack!==back){
+          gl.texSubImage2D(gl.TEXTURE_2D,0,6,1550,gl.RGBA,gl.UNSIGNED_BYTE,back.canvas||window.RiverArt.surface(back));
+          currentBack=back;changed=true;
+        }
+        if(currentFace!==face){
+          gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,atlas.faceRows(face));
+          currentFace=face;changed=true;
+        }
         if(currentFelt!==felt){
+          gl.uniform1i(patterned,!!felt.canvas);
+          if(felt.canvas&&currentFelt){
+            gl.texSubImage2D(gl.TEXTURE_2D,0,256,1550,gl.RGBA,gl.UNSIGNED_BYTE,felt.canvas);
+            changed=true;
+          }
           gl.uniform3fv(feltEdge,rgb(felt.edge).slice(0,3));
           gl.uniform3fv(feltLight,rgb(felt.light).slice(0,3));
           gl.uniform3fv(leather,rgb(felt.rail).slice(0,3).map((v,i)=>v/baseRail[i]));
           currentFelt=felt;
         }
+        if(changed)gl.generateMipmap(gl.TEXTURE_2D);
       },
       finish(){
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);

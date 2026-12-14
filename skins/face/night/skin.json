@@ -1,0 +1,11 @@
+{
+  "name": "曜金",
+  "price": 2,
+  "colors": {
+    "top": "#273244",
+    "bottom": "#101724",
+    "trim": "#d6aa61",
+    "black": "#f8e4ae",
+    "red": "#ff8990"
+  }
+}

@@ -534,7 +534,7 @@
     const eligible = league.matches.filter(match => match.status === 'completed' && !match.voidReason).reverse();
     const voidable = owner && !league.endedAt && eligible.length ? panel('赛报管理', list(eligible.map(match =>
       row(el('strong', {}, match.name), action('作废', () => {
-        const reason = prompt('请输入公开的作废原因');
+        const reason = prompt('作废会撤回本场联赛币，已花费的部分从后续奖励中抵扣。请输入公开的作废原因');
         if (reason?.trim()) run(() => mutate('void', { matchId: match.id, reason }));
       }, true))))) : null;
     return [cancel, voidable, owner && !active ? leagueManagement(league) : null];
@@ -676,7 +676,8 @@
     display(el('header', { className: 'club-hero club-report-heading' },
       el('div', { className: 'club-page-hero' }, pennant(), el('h1', {}, report.name || '牌局赛报')),
       muted(`${date(report.endedAt)} · ${report.hands} 手 · ${deck[rules.deckMode]} · ${blinds[rules.blindMode]} · 大盲 ${rules.bigBlind} · ${rules.allowBuyIn ? rules.buyInThreshold == null ? '可贷款买入' : `筹码低于 ${rules.buyInThreshold} 可买入` : '淘汰制'}`),
-      report.voidReason ? muted('本场已作废 · ' + report.voidReason) : null,
+      report.voidReason ? muted('本场已作废 · ' + report.voidReason) :
+        report.leagueCoins!=null ? muted('我的联赛币 +'+report.leagueCoins+' · 本场每净赚 25 BB 获 1 枚') : null,
       back ? buttonLink('返回所属联赛', back, true) : null),
       panel('赛果', net), report.ratingVersion >= 4 ? operationBoard([...report.players].sort((a, b) =>
         (a.operationPlace ?? Infinity) - (b.operationPlace ?? Infinity))) : null,

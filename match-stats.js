@@ -111,6 +111,7 @@ class MatchStats {
   save(match) {
     this.archive.save(match);
     this.revision++;
+    this.shop?.reconcile(match);
     return match;
   }
 
@@ -276,7 +277,7 @@ class MatchStats {
     const stats = room.statistics;
     if (!stats || room.reportId) return;
     const prior = this.matches.get(stats.id);
-    if (prior?.status === 'completed') { room.reportId = stats.id; return; }
+    if (prior?.status === 'completed') { this.shop?.reconcile(prior); room.reportId = stats.id; return; }
     if (prior && prior.status !== 'running') return;
     const game = room.game;
     const standings = E.standings({ ...game, players: game.players.filter(p => stats.players.get(p.id)?.hands) });
@@ -294,6 +295,7 @@ class MatchStats {
     }
     this.save({ ...prior, id: stats.id, status: 'completed', endedAt: Date.now(), startedAt: stats.startedAt,
       rules: stats.rules, hands: stats.hands, players, participantUids: players.map(player => player.uid),
+      coinVersion: prior?.leagueCode ? 1 : undefined,
       scoringVersion: prior?.scoringVersion ?? 1, ratingVersion: RATING_VERSION, luckVersion: LUCK_VERSION });
     room.reportId = stats.id;
   }

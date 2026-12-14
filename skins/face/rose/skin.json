@@ -1,0 +1,11 @@
+{
+  "name": "绯樱",
+  "price": 2,
+  "colors": {
+    "top": "#fffaf6",
+    "bottom": "#ffddd9",
+    "trim": "#b76861",
+    "black": "#442430",
+    "red": "#ac1230"
+  }
+}

@@ -499,6 +499,13 @@
         renderFinalRanking(state);
         const result=document.querySelector('.result-card');
         if(data.reportId){
+          if(data.leagueCoins){
+            const note=document.createElement('p');
+            note.className='shop-award';
+            note.textContent='本场联赛币 +'+data.leagueCoins.earned+'  ·  余额 '+data.leagueCoins.balance;
+            result.append(note);
+            window.RiverLooks?.balance(data.leagueCoins.balance);
+          }
           const link=document.createElement('a');link.href='/club.html?report='+encodeURIComponent(data.reportId);link.className='final-report-link';link.textContent='查看六维赛报';result.append(link);
         }else if(data.reportPending){const note=document.createElement('p');note.textContent='赛报暂未保存，服务器正在重试';result.append(note);}
       }else{

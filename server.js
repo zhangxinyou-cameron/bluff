@@ -16,6 +16,7 @@ const { MatchStats } = require('./match-stats');
 const { Leagues } = require('./leagues');
 const { HandCollections } = require('./hand-collections');
 const { identityHttp, json } = require('./identity-http');
+const { SkinShop } = require('./skin-shop');
 const { readRecords, writeRecord } = require('./local-store');
 
 const PORT = 3000;
@@ -72,6 +73,7 @@ function pageHTML(source, req, filePath) {
   const session = ['index.html', 'club.html'].includes(path.basename(filePath)) && accounts?.session(req, access.token(req));
   const record = session && accounts.byUid.get(session.uid);
   const boot = { assetVersion: version };
+  if(record && path.basename(filePath)==='index.html')boot.shop=stats.shop.boot(record.uid);
   if (record) boot.identity = { profile: profile(record), account: record.number, leagues: !!leagues };
   const config = JSON.stringify(boot).replaceAll('<', '\\u003c');
   return source.replace(/\b(src|href)="(\/[^"?#]+\.(?:css|js))"/g, (_, key, url) => `${key}="${url}?v=${version}"`)
@@ -353,14 +355,16 @@ function startTunnel(port) {
   });
 }
 
-function configureIdentity(root, enableLeagues=true) {
+function configureIdentity(root, enableLeagues=true, skinRoot) {
   accounts=new Accounts(root);
   stats=new MatchStats(root);
+  stats.shop=new SkinShop(root,accounts,skinRoot);
+  for(const report of stats.matches.values())stats.shop.reconcile(report);
   collections=new HandCollections(root);
   const leagueStore=new Leagues(root,stats,accounts);
   leagues=enableLeagues?leagueStore:null;
   Object.assign(roomManager,{accounts,stats,leagues});
-  return {accounts,stats,leagues,collections};
+  return {accounts,stats,leagues,collections,shop:stats.shop};
 }
 
 async function startServer(port = PORT) {

@@ -327,6 +327,10 @@ async function main() {
     await host.waitForFunction(() => g.phase === 'hand_over');
     assert.equal(await finish(), first.matchId);
     const firstReport = await api(host, '/api/reports?id=' + first.matchId);
+    assert.equal(firstReport.coinVersion,1);
+    assert.equal(firstReport.leagueCoins,Math.max(0,Math.floor(firstReport.players.find(p=>p.uid===uids[0]).bb/25)));
+    await host.locator('.shop-award').filter({hasText:'本场联赛币 +'+firstReport.leagueCoins}).waitFor();
+    assert.equal((await api(host,'/api/shop')).balance,firstReport.leagueCoins);
     assert.deepEqual(firstReport.players.map(player => player.image.preflopHands).sort(), [0, 1, 1, 1]);
     assert.ok(firstReport.players.every(player => player.image.name === null && (player.image.vpip ?? 0) === 0));
     league = await detail(host, code);

@@ -1,0 +1,4 @@
+interface:
+  display_name: "河岸牌室皮肤工坊"
+  short_description: "为 THE RIVER 牌桌、牌背或牌面制作可直接上架的皮肤包"
+  default_prompt: "使用 $bluff-skins 为河岸牌室制作可直接上架的原创皮肤包。"

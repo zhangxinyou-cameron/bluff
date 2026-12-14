@@ -1,0 +1,125 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
+const {SkinShop}=require('../skin-shop');
+const {MatchStats,empty}=require('../match-stats');
+const E=require('../public/poker-engine');
+
+function fixture(t){
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'river-shop-'));
+  t.after(()=>{assert.equal(path.dirname(root),path.resolve(os.tmpdir()));fs.rmSync(root,{force:true,recursive:true});});
+  const accounts={byUid:new Map([['alice',{}],['bob',{}]])};
+  const shop=new SkinShop(root,accounts);
+  const stats=new MatchStats(root);stats.shop=shop;
+  let index=0;
+  function play(profit,blind=20,league=true){
+    const game=E.createGame([0,1].map(id=>({id,chips:5000})),blind,{allowBuyIn:true});
+    game.players[0].chips+=profit+400;game.players[0].bankDebt=400;
+    game.players[1].chips-=profit;game.phase='tournament_over';
+    const room={game,settings:{},leagueMatch:league?{id:'round-'+(++index),leagueCode:'12345678'}:null};
+    stats.open(room,[]);
+    room.statistics.hands=4;
+    for(const [id,uid] of ['alice','bob'].entries())room.statistics.players.set(id,{uid,hands:4,metrics:empty()});
+    stats.finish(room);
+    return stats.matches.get(room.reportId);
+  }
+  return {root,shop,accounts,stats,play};
+}
+test('league rewards per completed room use net BB after loans, never round up or carry remainders',t=>{
+  const {shop,play}=fixture(t);
+  play(499);play(499);play(1400,20,false);
+  assert.equal(shop.state('alice').balance,0);
+  const a=play(500),b=play(2000,40),c=play(-500);
+  assert.equal(a.players.find(p=>p.uid==='alice').bb,25);
+  assert.equal(shop.receipt('alice',b.id).earned,2);
+  assert.equal(shop.state('alice').balance,3);
+  assert.equal(shop.receipt('bob',c.id).earned,1);
+  for(const patch of [{status:'running'},{coinVersion:undefined},{voidReason:'invalid'},{leagueCode:null}]){
+    shop.reconcile({...b,id:'test',...patch});
+  }
+  shop.reconcile({...b,id:'other',players:[{uid:'alice',hands:0,bb:60},{uid:'bot',hands:4,bb:50}]});
+  assert.equal(shop.state('alice').balance,3);assert.equal(shop.wallets.has('bot'),false);
+});
+test('receipts survive retries and restart, compensate voids once, and survive archive removal',async t=>{
+  const {root,accounts,shop,stats,play}=fixture(t);
+  const a=play(1500);
+  const next=new SkinShop(root,accounts),stored=new MatchStats(root);
+  await stored.archive.backfill;
+  for(const m of stored.matches.values()){next.reconcile(m);next.reconcile(m);}
+  assert.equal(next.state('alice').balance,3);
+  const item=(await shop.catalog('alice',true)).items[0];
+  await shop.change('alice',{action:'buy',...item});
+  stats.save({...a,voidReason:'invalid'});stats.save({...a,voidReason:'invalid'});
+  assert.equal(shop.state('alice').balance,-2);
+  const b=play(2000);
+  assert.equal(shop.state('alice').balance,2);
+  stats.deleteMatches([a.id,b.id]);
+  assert.equal(new SkinShop(root,accounts).state('alice').balance,2);
+});
+test('one durable purchase even when two tabs submit concurrently, prices and ownership checked server-side',async t=>{
+  const {root,accounts,shop,play}=fixture(t);
+  const items=(await shop.catalog('alice',true)).items;
+  assert.equal(items.filter(i=>i.price===2).length>=12,true);
+  const item=items.find(i=>i.id==='ruby'),order={...item,action:'buy'};
+  await assert.rejects(shop.change('alice',order),{status:409});
+  await assert.rejects(shop.change('bob',{...order,action:'equip'}),{status:403});
+  await assert.rejects(shop.asset('bob','back','ruby',item.version),{status:403});
+  play(2000);
+  await assert.rejects(shop.change('alice',{...order,price:0}),{status:409});
+  await assert.rejects(shop.change('alice',{...order,id:'../x'}),{status:400});
+  const pair=await Promise.allSettled([shop.change('alice',order),shop.change('alice',order)]);
+  assert.equal(pair.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(shop.state('alice').balance,2);
+  assert.equal(shop.state('alice').equipped.back,'ruby');
+  const resumed=new SkinShop(root,accounts);
+  assert.deepEqual(resumed.state('alice'),shop.state('alice'));
+  assert.equal((await resumed.asset('alice','back','ruby',item.version)).layers.length>0,true);
+  await resumed.change('alice',{action:'reset'});
+  await resumed.change('alice',{...order,action:'equip'});
+  assert.equal(resumed.state('alice').balance,2);
+  assert.equal(resumed.state('bob').owned.length,0);
+});
+test('drop-in folders refresh, stale prices and invalid art cannot be charged, missing styles fall back',async t=>{
+  const {shop,root,play}=fixture(t);
+  play(4000);
+  shop.skinRoot=path.join(root,'drops');
+  assert.equal((await shop.catalog('alice',true)).items.length,0);
+  const dir=path.join(shop.skinRoot,'back','comet');
+  fs.mkdirSync(dir,{recursive:true});
+  const write=price=>fs.writeFileSync(path.join(dir,'skin.json'),JSON.stringify({name:'彗星',price,colors:{top:'#decafa',bottom:'#123123',trim:'#feefae'}}));
+  write(1);
+  assert.equal((await shop.catalog('alice',true)).skipped,1);
+  write(3);
+  const buy=async()=>({...(await shop.catalog('alice',true)).items[0],action:'buy'});
+  const stale=await buy();write(4);
+  await assert.rejects(shop.change('alice',stale),{status:409});
+  fs.writeFileSync(path.join(dir,'art.json'),'[{"d":"<script>","fill":"#ffffff"}]');
+  await assert.rejects(shop.change('alice',await buy()),{status:422});
+  assert.equal(shop.state('alice').balance,8);
+  fs.writeFileSync(path.join(dir,'art.json'),'[{"d":"M10 5L50 60Z","fill":"#ffffff"}]');
+  await shop.change('alice',await buy());
+  assert.equal(shop.boot('alice').selected.length,1);
+  fs.renameSync(dir,path.join(shop.skinRoot,'back','.removed'));
+  assert.equal(shop.boot('alice').selected.length,0);
+  assert.deepEqual(shop.state('alice').owned,['back/comet']);
+});
+test('a PNG-only felt can be equipped and a damaged PNG is rejected before payment',async t=>{
+  const {shop,root,play}=fixture(t);
+  play(1000);
+  shop.skinRoot=path.join(root,'skins');
+  const dir=path.join(shop.skinRoot,'felt','pearl');
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,'skin.json'),JSON.stringify({
+    name:'珍珠',price:2,colors:{edge:'#222222',light:'#335544',rail:'#113333'}
+  }));
+  const file=path.join(dir,'art.png');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+  fs.writeFileSync(file,png.subarray(0,-5));
+  const order=async()=>({action:'buy',...(await shop.catalog('alice',true)).items[0]});
+  await assert.rejects(shop.change('alice',await order()),{status:422});
+  assert.equal(shop.state('alice').balance,2);
+  fs.writeFileSync(file,png);
+  const good=await order();
+  await shop.change('alice',good);
+  assert.equal((await shop.asset('alice','felt','pearl',good.version)).png,png.toString('base64'));
+});

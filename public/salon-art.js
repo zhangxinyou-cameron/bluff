@@ -2,84 +2,53 @@
    printed at the same resolution and sampled with mipmaps by the 3D renderer. */
 (function () {
   'use strict';
-  // The thumbnail, 2D deck and GPU atlas share the same 144 × 210 print.
-  const backs = [
-    {id:'spade', name:'墨金', top:'#213044', bottom:'#101924', trim:'#ddb86e'},
-    {id:'ruby', name:'红钻', top:'#a63143', bottom:'#671123', trim:'#ffe2a0'},
-    {id:'tide', name:'潮汐', top:'#195382', bottom:'#0d264c', trim:'#b8e6f6'},
-    {id:'bamboo', name:'竹影', top:'#207664', bottom:'#063e39', trim:'#f0df9d'},
-    {id:'moon', name:'弦月', top:'#534376', bottom:'#251c41', trim:'#ffda95'},
-    {id:'river', name:'落日', top:'#124568', bottom:'#123545', trim:'#dfb361'}
-  ];
-  const felts = [
-    {id:'jade', name:'翡翠绿', edge:'#052a26', light:'#0b634b', rail:'#285143'},
-    {id:'ocean', name:'深海蓝', edge:'#091e38', light:'#175985', rail:'#203d59'},
-    {id:'claret', name:'勃艮第', edge:'#350f1b', light:'#892d42', rail:'#532533'},
-    {id:'plum', name:'暮烟紫', edge:'#211932', light:'#604a81', rail:'#403353'},
-    {id:'slate', name:'曜石黑', edge:'#111416', light:'#39424b', rail:'#33383d'}
-  ];
-  function printBack(c, back) {
-    const fill = (d,color) => {c.fillStyle=color;c.fill(new Path2D(d));};
-    const stroke = (d,color,width) => {c.strokeStyle=color;c.lineWidth=width;c.stroke(new Path2D(d));};
-    const disc = (x,y,r,color) => {
-      c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill();
-    };
-    const {id,top,bottom,trim}=back;
-    const sky=c.createLinearGradient(0,0,0,210);
-    sky.addColorStop(0,top);sky.addColorStop(1,bottom);
-    if(id==='river')sky.addColorStop(.5,'#288986');
-    c.fillStyle=sky;c.fillRect(0,0,144,210);
-    c.save();
-    c.beginPath();c.roundRect(10,10,124,190,6);c.clip();
-    if(id==='spade'){
-      fill('M72 71C60 86 43 93 43 108C43 124 61 129 69 117Q68 130 60 136H84Q76 130 75 117C83 129 101 124 101 108C101 93 84 86 72 71Z',trim);
-      fill('M72 25l4 6-4 6-4-6z M72 173l4 6-4 6-4-6z',trim);
-    }else if(id==='ruby'){
-      for(let x=-144;x<=288;x+=24){
-        stroke('M'+x+' 0l168 210m-168 0l168-210','#f3be824f',2);
-      }
-      fill('M72 53L113 105L72 157L31 105Z',trim);
-      fill('M72 60L107 105L72 150L37 105Z','#80152d');
-      fill('M72 77L92 105L72 133L52 105Z',trim);
-      fill('M72 77L92 105L72 105L52 105Z','#fff2cb');
-    }else if(id==='tide'){
-      disc(72,72,24,'#f1d496');
-      for(let y=0;y<13;y++){
-        const line='M0 '+(93+y*10)+'q18 -14 36 0t36 0t36 0t36 0';
-        if(!y)fill(line+'V210H0Z','#103965');
-        stroke(line, y%3===0?trim:'#5faabe',y%3===0?3:1.5);
-      }
-    }else if(id==='bamboo'){
-      disc(89,64,28,'#f3d780');
-      stroke('M18 208L56 0M24 163l56-54M41 86L87 53','#103f34',6);
-      stroke('M46 48l13 3M32 111l14 3M20 172l14 3',trim,3);
-      fill('M76 109Q105 96 133 111Q115 119 76 109 M76 109Q92 71 124 68Q113 90 76 109 M76 109Q112 122 116 160Q96 149 76 109 M55 130Q78 145 74 182Q61 168 55 130',trim);
-      fill('M66 68Q88 22 124 27Q97 48 66 68 M62 70Q91 48 127 61Q101 75 62 70 M58 71Q63 32 49 13Q44 42 58 71','#0b4639');
-    }else if(id==='moon'){
-      fill('M76 60A45 45 0 1 0 114 121C64 143 36 88 76 60Z',trim);
-      for(const [x,y,r] of [[91,100,15],[51,46,7],[98,164,8],[111,80,5],[42,151,4]]){
-        c.save();c.translate(x,y);c.scale(r/10,r/10);
-        fill('M0 -13Q1 -2 10 0Q1 2 0 13Q-1 2 -10 0Q-1 -2 0 -13','#fff0c8');c.restore();
-      }
-    }else if(id==='river'){
-      disc(72,78,21,'#ffb64e');
-      fill('M0 112 Q55 68 111 96 L144 97 V210 H0Z','#63b59e');
-      fill('M0 105 Q49 117 78 99 T144 82 V210 H0Z','#126468');
-      fill('M0 87 Q50 95 92 107 T144 113 V210 H0Z','#102f41');
-      stroke('M18 115h108 M50 121h44 M60 126h38 M60 131h32 M54 136h26 M56 141h20 M67 146h14','#f6c568',2);
-      fill('M72 167c-4 4-9 7-9 11 0 4 5 6 8 2l-3 5h8l-3-5c3 4 8 2 8-2 0-4-5-7-9-11Z','#e6ae53');
-    }
-    c.restore();
-    c.strokeStyle=trim;c.lineWidth=4;c.beginPath();c.roundRect(4,4,136,202,10);c.stroke();
-    if(id!=='spade'){
-      c.lineWidth=1.5;c.beginPath();c.roundRect(10,10,124,190,6);c.stroke();
+  // Only the free set is bundled. The shop resolves the three active styles.
+  const base={
+    back:{kind:'back',id:'spade',name:'墨金',top:'#213044',bottom:'#101924',trim:'#ddb86e',
+      stamp:'M72 71C60 86 43 93 43 108C43 124 61 129 69 117Q68 130 60 136H84Q76 130 75 117C83 129 101 124 101 108C101 93 84 86 72 71Z M72 25l4 6-4 6-4-6z M72 173l4 6-4 6-4-6z'},
+    felt:{kind:'felt',id:'jade',name:'翡翠绿',edge:'#052a26',light:'#0b634b',rail:'#285143'},
+    face:{kind:'face',id:'ivory',name:'象牙白',top:'#fffefa',bottom:'#f3efe4',trim:'#abb39d',black:'#122634',red:'#c43243'}
+  };
+  function artwork(c,item,w,h){
+    if(item.image)c.drawImage(item.image,0,0,w,h);
+    for(const layer of item.layers||[]){
+      const path=new Path2D(layer.d);
+      if(layer.fill){c.fillStyle=layer.fill;c.fill(path);}
+      if(layer.stroke){c.strokeStyle=layer.stroke;c.lineWidth=layer.width;c.stroke(path);}
     }
   }
-  window.RiverArt={backs,felts,printBack};
+  function surface(item){
+    const canvas=document.createElement('canvas'),felt=item.kind==='felt';
+    const w=canvas.width=felt?1024:144,h=canvas.height=felt?488:210;
+    const c=canvas.getContext('2d');
+    if(felt){
+      artwork(c,item,w,h);
+      return canvas;
+    }
+    const gradient=c.createLinearGradient(0,0,0,h);
+    gradient.addColorStop(0,item.top);gradient.addColorStop(1,item.bottom);
+    if(item.mid)gradient.addColorStop(.5,item.mid);
+    c.fillStyle=gradient;c.fillRect(0,0,w,h);
+    const back=item.kind==='back';
+    c.save();c.beginPath();c.roundRect(10,10,124,190,6);c.clip();
+    artwork(c,item,w,h);
+    if(back&&!item.layers?.length&&!item.image&&item.stamp){
+      c.fillStyle=item.trim;c.fill(new Path2D(item.stamp));
+    }
+    c.restore();
+    c.strokeStyle=item.trim;c.lineWidth=back?4:2;
+    c.beginPath();c.roundRect(4,4,136,202,10);c.stroke();
+    if(back&&item!==base.back){
+      c.lineWidth=1.5;c.beginPath();c.roundRect(10,10,124,190,6);c.stroke();
+    }
+    return canvas;
+  }
+  for(const skin of Object.values(base))skin.price=0;
+  window.RiverArt={base,surface};
   window.RiverPrint = function printAtlas() {
     const sheet = document.createElement('canvas');
     sheet.width = sheet.height = 2048;
-    const c = sheet.getContext('2d');
+    let c = sheet.getContext('2d');
     const rects = {};
     const tau = Math.PI * 2;
     function tile(key, x, y, w, h, paint) {
@@ -115,24 +84,33 @@
     const ivory = '#fcfaf1', foil = '#dbad5d';
     const suits = ['♠','♥','♣','♦'];
     const ranks = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
-    suits.forEach((s, row) => ranks.forEach((r, col) => {
-      tile(row * 13 + col, col * 156 + 6, row * 222 + 6, 144, 210, (w, h) => {
-        const ink = row % 2 ? '#c43243' : '#122634';
-        c.fillStyle = gradient(50, h, '#fffefa', ivory, '#f3efe4');
-        c.fillRect(0, 0, w, h);
-        c.strokeStyle = '#a7ac956b'; c.lineWidth = 2;
-        c.beginPath(); c.roundRect(6, 6, w-12, h-12, 9); c.stroke();
-        c.textAlign = 'center'; c.fillStyle = ink;
-        c.font = 'bold 83px Georgia, "Times New Roman", serif';
-        c.fillText(r, 72, 80, 121);
-        c.font = '96px "Segoe UI Symbol", "Apple Symbols", serif';
-        const metrics = c.measureText(s);
-        c.fillText(s, 72, 149 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
-        c.strokeStyle = '#abb39d'; line(16, 100, 30, 100); line(114,100,128,100);
-      });
-    }));
-    // Keep all prints on the unused bottom row. Switching only changes UVs.
-    backs.forEach((back,i)=>tile('back-'+back.id,6+i*156,1550,144,210,()=>printBack(c,back)));
+    function faces(face){
+      const paper=face.canvas||surface(face);
+      suits.forEach((s,row)=>ranks.forEach((r,col)=>{
+        tile(row*13+col,col*156+6,row*222+6,144,210,()=>{
+          c.drawImage(paper,0,0);
+          c.fillStyle=row%2?face.red:face.black;
+          c.textAlign = 'center';
+          c.font = 'bold 83px Georgia, "Times New Roman", serif';
+          c.fillText(r, 72, 80, 121);
+          c.font = '96px "Segoe UI Symbol", "Apple Symbols", serif';
+          const metrics = c.measureText(s);
+          c.fillText(s, 72, 149 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
+          c.strokeStyle=face.trim;line(16,100,30,100);line(114,100,128,100);
+        });
+      }));
+    }
+    // Reprint only the face rows when changing the paper or ink.
+    function faceRows(face){
+      const rows=document.createElement('canvas');
+      rows.width=2048;rows.height=888;
+      c=rows.getContext('2d');faces(face);c=null;
+      return rows;
+    }
+    const {back,face,felt}=window.RiverLooks.current;
+    faces(face);
+    tile('back',6,1550,144,210,()=>c.drawImage(back.canvas||surface(back),0,0));
+    if(felt.canvas)c.drawImage(felt.canvas,256,1550);
     const palette = ['#c03942','#24619e','#d18c28','#273348','#168775'];
     palette.forEach((col, i) => tile('chip'+i, 168 + i*212, 900, 192, 192, () => {
       c.translate(96,96); c.fillStyle = col; c.fillRect(-96,-96,192,192);
@@ -193,6 +171,6 @@
       }
       c.strokeStyle='#fff4d9';c.lineWidth=6;line(0,-52,0,69);
     });
-    return {sheet,rects,palette};
+    return {sheet,rects,palette,faceRows};
   };
 })();

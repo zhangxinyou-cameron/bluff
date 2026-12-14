@@ -178,6 +178,7 @@ class RoomManager {
       waiting:room.game?null:this.waitingStatus(room),
       reconnectingPlayers:room.game?.phase==='hand_over'?this.waitingForReconnect(room,now).map(person=>person.name):[],
       reportId:room.reportId,reportPending:!!room.reportError,
+      leagueCoins:room.reportId&&room.leagueMatch?this.stats?.shop?.receipt(ws.uid,room.reportId):undefined,
       historyStarts:ws.recentHistory?room.historyStarts:undefined,
       currentHandId:ws.recentHistory&&hand&&hand.data.number===room.game?.handNumber&&hand.viewers.has(ws.uid)?hand.data.id:null,
       events,hasMore:ws.eventCursor<room.history.length,lastEventId:room.history.length,...this.extraSnapshot(room,ws.seatId)};

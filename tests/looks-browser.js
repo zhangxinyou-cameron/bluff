@@ -13,7 +13,9 @@ async function main(){
   let browser;
   try{
     await fs.mkdir(shots,{recursive:true});
-    configureIdentity(tmp);
+    const drops=path.join(tmp,'skins');
+    await fs.cp(path.join(__dirname,'..','skins'),drops,{recursive:true});
+    const services=configureIdentity(tmp,true,drops);
     access.configure(await passwordRecord(gate));
     roomManager.configureTimings({deal:450,action:60,turn:240000});
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -53,92 +55,133 @@ async function main(){
       await login(page,number);
       return page;
     }
-    const pair=p=>p.locator('#looksPair').textContent();
-    const capture=(p,name)=>p.screenshot({path:path.join(shots,'looks-'+name+'.png')});
+    const capture=(p,name)=>p.screenshot({path:path.join(shots,'shop-'+name+'.png')});
     const host=await open('001');
-    await host.locator('.home-identity [data-looks]').click();
-    assert.equal(await pair(host),'墨金 · 翡翠绿');
+    const requests=[];
+    host.on('request',r=>{if(r.url().includes('/api/skin?'))requests.push(r.url());});
+    const api=(url,data)=>host.evaluate(([url,data])=>RiverAccount.request(url,data),[url,data]);
+    const shop=()=>host.locator('.home-identity [data-looks]').click();
+    const selected=()=>host.evaluate(()=>Object.fromEntries(Object.entries(RiverLooks.current).map(([key,v])=>[key,v.id])));
+    const tab=k=>host.locator('[data-category="'+k+'"]').click();
+    const select=id=>host.locator('[data-skin="'+id+'"]').click();
+    const button=host.locator('#shopAction');
+    const idle=()=>host.waitForFunction(()=>!document.getElementById('looksReset').disabled);
+    const buy=async id=>{
+      await select(id);await button.click();await button.filter({hasText:'确认花费'}).click();
+      await idle();await host.locator('#shopStatus').filter({hasText:'购买成功'}).waitFor();
+    };
+    const close=()=>host.keyboard.press('Escape');
+    const origin={back:'spade',felt:'jade',face:'ivory'};
+    const account=(await api('/api/me')).profile.uid;
+    // Old local flags can no longer grant ownership.
+    await host.evaluate(uid=>localStorage.setItem('river.looks.v1.'+uid,JSON.stringify({back:'moon'})),account);
+    await host.reload();await shop();await idle();await select('moon');
+    assert.equal(await button.isDisabled(),true);
+    const locked=(await api('/api/shop')).items.find(i=>i.id==='moon');
+    const forbidden=await host.request.get(base+'/api/skin?'+new URLSearchParams({kind:'back',id:'moon',uid:account,version:locked.version}));
+    assert.equal(forbidden.status(),403);
+    const tampered=await host.request.post(base+'/api/shop',{data:{action:'buy',...locked,price:0,balance:500}});
+    assert.equal(tampered.status(),409);
+    assert.deepEqual(await selected(),origin);
+    assert.equal(requests.length,0);
+    await close();
+    const receipt={id:'replay-fixture',status:'completed',leagueCode:'12345678',coinVersion:1,
+      players:[{uid:account,hands:6,bb:250}]};
+    services.shop.reconcile(receipt);
+    services.shop.reconcile(receipt);
+    assert.equal((await api('/api/shop')).balance,10);
+    await shop();await idle();
     for(const [width,height] of [[390,844],[320,568],[667,375],[1280,800]]){
       await host.setViewportSize({width,height});
+      await select('ruby');
       const fit=await host.locator('#looksDialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.scrollHeight<=d.clientHeight+1);
-      assert.ok(fit,'dialog must fit '+width+'x'+height);
       await capture(host,'menu-'+width);
+      assert.ok(fit,'shop must fit '+width+'x'+height);
     }
-    await host.getByRole('radio',{name:'竹影'}).check();
-    await host.getByRole('radio',{name:'深海蓝'}).check();
-    await host.locator('#looksDone').click();
-    await host.reload();
-    await host.locator('#homeProfile').waitFor();
-    assert.equal(await pair(host),'竹影 · 深海蓝');
+    await tab('face');await select('night');await tab('felt');await select('ocean');
+    assert.equal(requests.length,0,'catalog and preview do not load paid art');
+    await tab('back');await buy('ruby');
+    await tab('felt');await buy('ocean');
+    await tab('face');await buy('night');
+    await capture(host,'equipped');
+    assert.equal(requests.length,3,'one asset per equipped item');
+    await host.locator('#shopRefresh').click();await idle();
+    assert.equal(requests.length,3);
+    await close();
+    const paid={back:'ruby',felt:'ocean',face:'night'};
+    assert.deepEqual(await selected(),paid);
+    assert.equal((await api('/api/shop')).balance,4);
+    await host.reload();await host.waitForFunction(()=>RiverLooks.current.face.id==='night');
+    assert.deepEqual(await selected(),paid);
     await login(host,'002');
-    assert.equal(await pair(host),'墨金 · 翡翠绿');
+    assert.deepEqual(await selected(),origin);
+    const other=await api('/api/shop');
+    assert.equal(other.balance,0);assert.equal(other.owned.length,0);
     await login(host,'001',false);
-    assert.equal(await pair(host),'竹影 · 深海蓝');
+    await host.waitForFunction(()=>RiverLooks.current.back.id==='ruby'&&RiverLooks.current.face.id==='night');
     await host.setViewportSize({width:390,height:844});
     await host.locator('#createBtn').click();
     await host.locator('#waitTip').filter({hasText:'房间已创建'}).waitFor();
     await host.locator('#blindModeSel').selectOption('standard');
     await host.waitForFunction(()=>!RiverSession.getDiagnostics().pending);
     const code=await host.locator('#displayRoomCode').textContent();
-    await host.locator('#waitLooks').click();
-    await host.getByRole('radio',{name:'红钻'}).check();
-    await host.keyboard.press('Escape');
+    await host.locator('#waitLooks').click();await idle();await close();
     const guest=await open('003');
-    await guest.goto(base+'/#room='+code);
-    await guest.reload();
+    await guest.goto(base+'/#room='+code);await guest.reload();
     await guest.waitForFunction(()=>wsConnected&&mySeatId===1);
     await guest.locator('#readyBtn').click();
     await guest.waitForFunction(()=>!RiverSession.getDiagnostics().pending);
     await host.locator('#startBtn').click();
     await host.locator('.action-call').waitFor();
-    await host.locator('.is-3d').waitFor();
-    await host.waitForTimeout(1750);
-    await capture(host,'ruby-ocean');
+    await host.locator('.is-3d').waitFor();await host.waitForTimeout(1750);
+    await capture(host,'table');
     const room=roomManager.games.get(code),revision=room.game.revision;
-    await host.locator('.top-bar [data-looks]').click();
-    const results=await host.evaluate(async()=>{
-      const wait=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
-      const hashes=new Set();
-      window.sampleFrame=true;
-      for(const back of document.querySelectorAll('#backChoices input')){
-        back.click();
-        for(const felt of document.querySelectorAll('#feltChoices input')){
-          window.frameSignature=null;
-          felt.click();
-          await wait();
-          if(window.frameSignature===null)throw Error('a theme change did not draw');
-          hashes.add(window.frameSignature);
-        }
-      }
-      window.sampleFrame=false;
-      return {count:hashes.size,error:document.querySelector('#salonCanvas').getContext('webgl2').getError()};
-    });
-    assert.deepEqual(results,{count:30,error:0});
-    assert.equal(room.game.revision,revision);
-    assert.equal(await pair(guest),'墨金 · 翡翠绿');
-    await host.getByRole('radio',{name:'弦月'}).check();
-    await host.getByRole('radio',{name:'暮烟紫'}).check();
-    await host.locator('#looksDone').click();
-    await capture(host,'plum');
+    const frames=new Set();
+    for(const [kind,id] of [['face','ivory'],['face','night'],['back','spade'],['felt','jade']]){
+      await host.locator('.top-bar [data-looks]').click();await idle();
+      await tab(kind);await select(id);
+      await host.evaluate(()=>{window.sampleFrame=true;window.frameSignature=null;});
+      await button.click();await idle();
+      await host.waitForFunction(()=>window.frameSignature!==null);
+      frames.add(await host.evaluate(()=>window.frameSignature));await close();
+    }
+    assert.equal(frames.size,4);assert.equal(room.game.revision,revision);
+    assert.equal(await guest.evaluate(()=>RiverLooks.current.face.id),'ivory');
     await host.locator('#salonView').click();
     assert.equal(await host.locator('#salonView').textContent(),'俯视');
     await host.locator('#salonView').click();
     await host.locator('.salon-table:not(.is-3d)').waitFor();
-    assert.ok(await host.locator('.hole-cards .card-back').first().evaluate(el=>
-      getComputedStyle(el).backgroundImage===document.querySelector('#backChoices input:checked + i').style.backgroundImage));
+    assert.ok(await host.locator('.is-self .hole-cards .card').first().evaluate(e=>
+      getComputedStyle(e).backgroundImage.includes('data:image/png')));
     await capture(host,'flat');
-    await host.locator('#salonView').click();
-    await host.locator('.is-3d').waitFor();
-    assert.equal(await pair(host),'弦月 · 暮烟紫');
+    await host.locator('#salonView').click();await host.locator('.is-3d').waitFor();
     await guest.locator('.top-bar [data-looks]').click();
     await host.locator('.action-call').click();
     await guest.locator('#looksDialog').waitFor({state:'hidden'});
     await guest.locator('.action-check').waitFor();
-    await host.locator('.top-bar [data-looks]').click();
-    await host.locator('#looksReset').click();
-    assert.equal(await pair(host),'墨金 · 翡翠绿');
+    await host.locator('.top-bar [data-looks]').click();await idle();
+    await host.locator('#looksReset').click();await idle();
+    assert.deepEqual(await selected(),origin);
+    assert.equal((await api('/api/shop')).balance,4);
+    // Install a real skill example into a running server, then equip it.
+    const skill=await fs.readFile(path.join(__dirname,'../skills/bluff-skins/SKILL.md'),'utf8');
+    const examples=skill.replaceAll('\r','').split('```json\n').slice(1).map(s=>s.split('\n```')[0]);
+    const dir=path.join(drops,'back','tidal-star');
+    await fs.mkdir(dir);
+    await fs.writeFile(path.join(dir,'skin.json'),examples[0]);
+    await fs.writeFile(path.join(dir,'art.json'),examples[3]);
+    await tab('back');
+    await host.locator('#shopRefresh').click();await idle();
+    await host.locator('#shopNext').click();
+    if(!await host.locator('[data-skin="tidal-star"]').count())await host.locator('#shopPrev').click();
+    const before=requests.length;
+    await buy('tidal-star');
+    assert.equal(requests.length,before+1);
+    assert.equal((await selected()).back,'tidal-star');
+    assert.equal((await api('/api/shop')).balance,2);
+    await close();await capture(host,'skill-example');
     assert.deepEqual(errors,[]);
-    console.log('Appearance passed: 30 distinct WebGL frames, 4 viewports, 2 clients, profile isolation, refresh, turn prompt, 2D and reset.');
+    console.log('Shop passed: isolated accounts, lazy loading, purchases, 4 viewports, 2 clients, live GL updates, 2D, turn prompt and reset.');
   }finally{
     await browser?.close();
     for(const ws of wss.clients)ws.terminate();
