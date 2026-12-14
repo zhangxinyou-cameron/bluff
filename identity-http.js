@@ -6,6 +6,7 @@ const { FIRST_OPERATION_VERSION, operationRating, rankOperations } = require('./
 const { practicalTitle } = require('./rating-titles');
 const { playerImage } = require('./player-image');
 const { HAND_ID } = require('./hand-collections');
+const { coinRewardBB } = require('./league-coins');
 
 function json(res, data, status = 200) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -120,9 +121,10 @@ async function identityHttp(req, res, access, accounts, stats, leagues, rooms, r
         return { uid: row.uid, operationMatches: 1, operationRating: operationRating(row.values, estimates, ratingVersion),
           title: title(row.values, ratingVersion, estimates) };
       })).map(row => [row.uid, row])) : new Map();
-      const leagueCoins=report.coinVersion===1&&report.leagueCode&&players.some(p=>p.uid===uid)
-        ?stats.shop.receipt(uid,report.id).earned:undefined;
-      json(res, { ...summary, leagueCoins, ratingVersion, players: players.map(({ metrics, imageStats, ...row }) => {
+      const leagueCoinBB=report.leagueCode&&players.some(p=>p.uid===uid)
+        ?coinRewardBB(report.coinVersion):undefined;
+      const leagueCoins=leagueCoinBB===undefined?undefined:stats.shop.receipt(uid,report.id).earned;
+      json(res, { ...summary, leagueCoins, leagueCoinBB, ratingVersion, players: players.map(({ metrics, imageStats, ...row }) => {
         const image = playerImage(imageStats);
         if (ratingVersion >= FIRST_OPERATION_VERSION) {
           const { operationRating, operationPlace, title: styleTitle } = operations.get(row.uid);

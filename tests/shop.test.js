@@ -27,10 +27,12 @@ function fixture(t){
 }
 test('league rewards per completed room use net BB after loans, never round up or carry remainders',t=>{
   const {shop,play}=fixture(t);
-  play(499);play(499);play(1400,20,false);
+  play(299);play(299);play(1400,20,false);
   assert.equal(shop.state('alice').balance,0);
-  const a=play(500),b=play(2000,40),c=play(-500);
-  assert.equal(a.players.find(p=>p.uid==='alice').bb,25);
+  const a=play(300),b=play(1200,40),c=play(-300);
+  assert.equal(a.coinVersion,2);
+  assert.equal(a.players.find(p=>p.uid==='alice').bb,15);
+  assert.equal(shop.receipt('alice',a.id).earned,1);
   assert.equal(shop.receipt('alice',b.id).earned,2);
   assert.equal(shop.state('alice').balance,3);
   assert.equal(shop.receipt('bob',c.id).earned,1);
@@ -42,7 +44,7 @@ test('league rewards per completed room use net BB after loans, never round up o
 });
 test('receipts survive retries and restart, compensate voids once, and survive archive removal',async t=>{
   const {root,accounts,shop,stats,play}=fixture(t);
-  const a=play(1500);
+  const a=play(900);
   const next=new SkinShop(root,accounts),stored=new MatchStats(root);
   await stored.archive.backfill;
   for(const m of stored.matches.values()){next.reconcile(m);next.reconcile(m);}
@@ -51,10 +53,29 @@ test('receipts survive retries and restart, compensate voids once, and survive a
   await shop.change('alice',{action:'buy',...item});
   stats.save({...a,voidReason:'invalid'});stats.save({...a,voidReason:'invalid'});
   assert.equal(shop.state('alice').balance,-2);
-  const b=play(2000);
+  const b=play(1200);
   assert.equal(shop.state('alice').balance,2);
   stats.deleteMatches([a.id,b.id]);
   assert.equal(new SkinShop(root,accounts).state('alice').balance,2);
+});
+test('replaying historical and new reports uses their original reward thresholds',async t=>{
+  const {root,accounts,shop,stats,play}=fixture(t);
+  const current=play(900);
+  const historical={...current,id:'legacy-reward',coinVersion:1};
+  stats.save(historical);
+  assert.equal(shop.receipt('alice',current.id).earned,3);
+  assert.equal(shop.receipt('alice',historical.id).earned,1);
+  const restarted=new SkinShop(root,accounts);
+  const persisted=new MatchStats(root);
+  await persisted.archive.backfill;
+  for(const match of persisted.matches.values()){
+    restarted.reconcile(match);
+    restarted.reconcile(match);
+  }
+  assert.equal(restarted.state('alice').balance,4);
+  restarted.reconcile({...historical,voidReason:'invalid'});
+  assert.equal(restarted.receipt('alice',historical.id).earned,0);
+  assert.equal(restarted.state('alice').balance,3);
 });
 test('one durable purchase even when two tabs submit concurrently, prices and ownership checked server-side',async t=>{
   const {root,accounts,shop,play}=fixture(t);
@@ -64,7 +85,7 @@ test('one durable purchase even when two tabs submit concurrently, prices and ow
   await assert.rejects(shop.change('alice',order),{status:409});
   await assert.rejects(shop.change('bob',{...order,action:'equip'}),{status:403});
   await assert.rejects(shop.asset('bob','back','river',item.version),{status:403});
-  play(2000);
+  play(1200);
   await assert.rejects(shop.change('alice',{...order,price:0}),{status:409});
   await assert.rejects(shop.change('alice',{...order,id:'../x'}),{status:400});
   const pair=await Promise.allSettled([shop.change('alice',order),shop.change('alice',order)]);
@@ -145,7 +166,7 @@ test('classic free items can be equipped with zero coins and keep previous owner
 });
 test('drop-in folders refresh, stale prices and invalid art cannot be charged, missing styles fall back',async t=>{
   const {shop,root,play}=fixture(t);
-  play(4000);
+  play(2400);
   shop.skinRoot=path.join(root,'drops');
   assert.equal((await shop.catalog('alice',true)).items.length,0);
   const dir=path.join(shop.skinRoot,'back','comet');
@@ -172,7 +193,7 @@ test('drop-in folders refresh, stale prices and invalid art cannot be charged, m
 });
 test('a PNG-only felt can be equipped and a damaged PNG is rejected before payment',async t=>{
   const {shop,root,play}=fixture(t);
-  play(1000);
+  play(600);
   shop.skinRoot=path.join(root,'skins');
   const dir=path.join(shop.skinRoot,'felt','pearl');
   fs.mkdirSync(dir,{recursive:true});

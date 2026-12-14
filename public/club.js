@@ -677,7 +677,7 @@
       el('div', { className: 'club-page-hero' }, pennant(), el('h1', {}, report.name || '牌局赛报')),
       muted(`${date(report.endedAt)} · ${report.hands} 手 · ${deck[rules.deckMode]} · ${blinds[rules.blindMode]} · 大盲 ${rules.bigBlind} · ${rules.allowBuyIn ? rules.buyInThreshold == null ? '可贷款买入' : `筹码低于 ${rules.buyInThreshold} 可买入` : '淘汰制'}`),
       report.voidReason ? muted('本场已作废 · ' + report.voidReason) :
-        report.leagueCoins!=null ? muted('我的联赛币 +'+report.leagueCoins+' · 本场每净赚 25 BB 获 1 枚') : null,
+        report.leagueCoins!=null ? muted('我的联赛币 +'+report.leagueCoins+' · 本场每净赚 '+report.leagueCoinBB+' BB 获 1 枚') : null,
       back ? buttonLink('返回所属联赛', back, true) : null),
       panel('赛果', net), report.ratingVersion >= 4 ? operationBoard([...report.players].sort((a, b) =>
         (a.operationPlace ?? Infinity) - (b.operationPlace ?? Infinity))) : null,

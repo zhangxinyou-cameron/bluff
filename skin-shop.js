@@ -4,6 +4,7 @@ const { createHash } = require('node:crypto');
 const { crc32, inflate } = require('node:zlib');
 const inflateAsync = require('node:util').promisify(inflate);
 const { error } = require('./accounts');
+const { coinRewardBB } = require('./league-coins');
 const { readRecords, writeRecord } = require('./local-store');
 
 const slots = ['back','felt','face','chip'];
@@ -129,11 +130,12 @@ class SkinShop {
   // A completed report is the durable receipt. Replay after a partial write
   // never pays a second time. Voids offset future earnings if already spent.
   reconcile(match){
-    if(match.status!=='completed'||!match.leagueCode||match.coinVersion!==1)return;
+    const rate=coinRewardBB(match.coinVersion);
+    if(match.status!=='completed'||!match.leagueCode||rate===undefined)return;
     for(const row of match.players){
       if(!row.hands||!this.accounts.byUid.has(row.uid))continue;
       const w=this.wallet(row.uid);
-      const coins=match.voidReason?0:Math.max(0,Math.floor(row.bb/25));
+      const coins=match.voidReason?0:Math.max(0,Math.floor(row.bb/rate));
       const previous=w.rewards[match.id]??0;
       if(previous===coins)continue;
       this.commit({...w,balance:w.balance+coins-previous,rewards:{...w.rewards,[match.id]:coins}});

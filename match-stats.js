@@ -4,6 +4,7 @@ const { clamp, dealtLuck, decisionSnapshot, evaluateDecision } = require('./rati
 const { combinationTitle, practicalTitle } = require('./rating-titles');
 const { newImageStats, recordImageAction } = require('./player-image');
 const { RecordArchive } = require('./local-store');
+const { COIN_VERSION } = require('./league-coins');
 const path = require('node:path');
 
 const dimensions = ['luck', 'strategy', 'calculation', 'courage', 'attack', 'stability'];
@@ -295,7 +296,7 @@ class MatchStats {
     }
     this.save({ ...prior, id: stats.id, status: 'completed', endedAt: Date.now(), startedAt: stats.startedAt,
       rules: stats.rules, hands: stats.hands, players, participantUids: players.map(player => player.uid),
-      coinVersion: prior?.leagueCode ? 1 : undefined,
+      coinVersion: prior?.leagueCode ? COIN_VERSION : undefined,
       scoringVersion: prior?.scoringVersion ?? 1, ratingVersion: RATING_VERSION, luckVersion: LUCK_VERSION });
     room.reportId = stats.id;
   }

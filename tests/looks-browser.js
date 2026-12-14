@@ -143,8 +143,8 @@ async function main(){
     await host.locator('#tryMessage').filter({hasText:'加载失败'}).waitFor();
     assert.ok(await button.isDisabled());
     await host.unroute(slow);await leavePreview();await close();
-    const receipt={id:'replay-fixture',status:'completed',leagueCode:'12345678',coinVersion:1,
-      players:[{uid:account,hands:6,bb:250}]};
+    const receipt={id:'replay-fixture',status:'completed',leagueCode:'12345678',coinVersion:2,
+      players:[{uid:account,hands:6,bb:150}]};
     services.shop.reconcile(receipt);
     services.shop.reconcile(receipt);
     assert.equal((await api('/api/shop')).balance,10);
