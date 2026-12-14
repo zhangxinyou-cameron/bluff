@@ -185,6 +185,15 @@
       const cw=Math.min(handH*.657,w*.059);
       for(let i=0;i<4;i++)scene.card(deckX+i*.32,deckY,cw,cw*1.37,null,-.17+i*.022,1+i*cw*.075,0,cw*.073);
     }
+    // A rack opposite the deck, only when the entire group clears the board.
+    if(shoe){
+      const x=w*.808,r=Math.min(w*.019,h*.033,(x-w*.5-2.5*pitch-10)/2.1);
+      if(r>=8){
+        scene.stack(x-r*.99,mid-r*.08,r,5,3);
+        scene.stack(x+r*.98,mid+r*.1,r,3,4);
+        scene.stack(x-r*.14,mid+r*1.37,r,2,2);
+      }
+    }
     const groups=boards();
     if(!multi&&!groups[0].length){
       scene.stamp(w*.5,mid,Math.min(w*.435,boardH*4.15));

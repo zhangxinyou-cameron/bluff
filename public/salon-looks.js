@@ -21,8 +21,22 @@
     state.balance=amount;
     for(const node of document.querySelectorAll('[data-coins]'))node.textContent=amount;
   }
+  let paintedChip;
   function paint(){
-    const {back,felt,face}=current;
+    const {back,felt,face,chip}=current;
+    if(chip!==paintedChip){
+      const set=window.RiverArt.chipSet(chip);
+      const icon=document.createElement('canvas');
+      icon.width=icon.height=48;
+      const ctx=icon.getContext('2d');
+      for(const [i,name] of [[0,'chip-disc'],[2,'chip-marker']]){
+        ctx.drawImage(set.faces[i],0,0,48,48);
+        root.setProperty('--'+name,'url("'+icon.toDataURL()+'")');
+      }
+      root.setProperty('--chip-edge',chip.red);
+      root.setProperty('--chip-spot',chip.spot);
+      paintedChip=chip;
+    }
     if(back===base.back)root.removeProperty('--river-back');
     else root.setProperty('--river-back',back.url);
     root.setProperty('--cloth-light',felt.light);
@@ -48,9 +62,9 @@
         await image.decode();
         item.image=image;
       }
-      if(kind!=='felt'||item.layers?.length||item.image){
+      if(kind==='face'||kind==='back'||item.layers?.length||item.image){
         item.canvas=surface(item);
-        item.url='url("'+item.canvas.toDataURL()+'")';
+        if(kind!=='chip')item.url='url("'+item.canvas.toDataURL()+'")';
       }
       delete item.image;delete item.png;delete item.layers;
       return item;
@@ -88,7 +102,22 @@
     const node=document.createElement('i');
     node.className='skin-sample '+item.kind;
     node.setAttribute('aria-hidden','true');
-    if(item.kind==='felt'){
+    if(item.kind==='chip'){
+      // Only the manifest stamp is needed on the shelf.
+      style(node,'disc',item[suit||'red']);style(node,'spot',item.spot);style(node,'trim',item.trim);
+      if(active(item)||item===base.chip){
+        const disc=document.createElement('canvas');
+        disc.width=disc.height=96;
+        const index={red:0,blue:1,gold:2}[suit||'red'];
+        disc.getContext('2d').drawImage(window.RiverArt.chipSet(item).faces[index],0,0,96,96);
+        node.append(disc);
+      }else{
+        const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
+        svg.setAttribute('viewBox','0 0 192 192');
+        p.setAttribute('fill',item.spot);p.setAttribute('d',item.stamp||'M96 50L109 83L142 96L109 109L96 142L83 109L50 96L83 83Z');
+        svg.append(p);node.append(svg);
+      }
+    }else if(item.kind==='felt'){
       style(node,'edge',item.edge);style(node,'lit',item.light);style(node,'band',item.rail);
     }else{
       node.style.borderColor=item.trim;
@@ -110,13 +139,15 @@
     const stage=el('shopStage');
     style(stage,'edge',set.felt.edge);style(stage,'lit',set.felt.light);style(stage,'band',set.felt.rail);
     style(stage,'art',set.felt.url||'none');
-    el('shopFan').replaceChildren(sample(set.face,'black'),sample(set.back),kind==='back'?sample(set.back):sample(set.face,'red'));
+    const fan=el('shopFan');
+    if(kind==='chip')fan.replaceChildren(...['blue','gold','red'].map(tone=>sample(set.chip,tone)));
+    else fan.replaceChildren(sample(set.face,'black'),sample(set.back),kind==='back'?sample(set.back):sample(set.face,'red'));
     el('shopTitle').textContent=focus.name;
     el('shopSubtitle').textContent=active(focus)?'当前装备':owned(focus)?'已拥有 · 可装备':focus.price+' 枚联赛币';
   }
   const panel=el('tryOn'),canvas=el('tryTable'),notice=el('tryMessage');
   const trigger=el('shopPreview'),original=el('tryOriginal'),sampleButton=el('trySample');
-  const categories={back:'牌背',felt:'牌桌',face:'牌面'};
+  const categories={back:'牌背',felt:'牌桌',face:'牌面',chip:'筹码'};
   let trial=null;
   function clearTrial(){
     if(!trial)return;
@@ -217,7 +248,7 @@
       name.textContent=item.name;
       note.textContent=active(item)?'✓ 已装备':owned(item)?'已拥有':'♠ '+item.price+' 币';
       if(owned(item))note.className='owned';
-      b.append(sample(active(item)?current[kind]:item,'red'),name,note);
+      b.append(sample(active(item)?current[kind]:item,kind==='face'?'red':null),name,note);
       b.onclick=()=>{if(!busy){focus=item;confirming=false;render();el('shopGrid').querySelector('[aria-pressed=true]').focus({preventScroll:true});}};
       return b;
     }));

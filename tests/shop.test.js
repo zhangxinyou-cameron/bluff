@@ -96,6 +96,32 @@ test('preview raster is versioned, deduplicated, and never grants an asset or ch
   await assert.rejects(shop.asset('alice',kind,id,version),{status:403});
   await assert.rejects(shop.change('alice',{action:'equip',kind,id,version}),{status:403});
 });
+test('legacy inventory gains a free chip set and paid chip designs remain personal',async t=>{
+  const {shop,play,root,accounts}=fixture(t);
+  play(1000);
+  shop.commit({...shop.wallet('alice'),owned:{'back/ruby':2},equipped:{back:'ruby'}});
+  const before=shop.state('alice');
+  assert.equal(before.equipped.chip,'classic');
+  assert.equal(shop.boot('alice').selected.length,1);
+  const chips=(await shop.catalog('alice')).items.filter(x=>x.kind==='chip');
+  assert.ok(chips.length>=5);
+  const item=chips.find(i=>i.id==='orbit');
+  const thumb=await shop.preview('chip',item.id,item.version);
+  const meta=await require('sharp')(thumb).metadata();
+  assert.deepEqual([meta.width,meta.height],[96,96]);
+  assert.deepEqual(shop.state('alice'),before);
+  const state=await shop.change('alice',{...item,action:'buy'});
+  assert.equal(state.balance,before.balance-2);
+  assert.equal(state.equipped.back,'ruby');
+  assert.equal(state.equipped.chip,item.id);
+  assert.deepEqual(new SkinShop(root,accounts).state('alice'),state);
+  await assert.rejects(shop.asset('bob','chip',item.id,item.version),{status:403});
+  await assert.rejects(shop.change('bob',{action:'equip',...item}),{status:403});
+  assert.equal(shop.state('bob').equipped.chip,'classic');
+  const again=await shop.change('alice',{action:'equip',kind:'chip',id:'classic'});
+  assert.equal(again.balance,state.balance);
+  assert.ok(again.owned.includes('chip/orbit'));
+});
 test('drop-in folders refresh, stale prices and invalid art cannot be charged, missing styles fall back',async t=>{
   const {shop,root,play}=fixture(t);
   play(4000);

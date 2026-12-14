@@ -144,46 +144,6 @@
       }
     };
   }
-  // Revolved porcelain, a rolled brass handle and a recessed coffee surface.
-  // These are baked into the static buffer, away from the betting area.
-  function espresso(mesh,cam,atlas) {
-    const {w,h}=cam;
-    const [x,y,,k]=cam.unproject(w*.808,h*.516);
-    const r=Math.min(w*.025,h*.043)*k;
-    const point=(i,s,z)=>[x+circle[i][0]*r*s,y+circle[i][1]*r*s,z*r+.4];
-    const edge=rgb('#c69951'),whiteGlaze=rgb('#fff0d2'),green=rgb('#85c9b1'),dark=rgb('#195345');
-    const lathe=[
-      [0,0,dark],[1.4,.09,green],[1.62,.17,edge],[1.65,.24,edge],
-      [1.56,.24,green],[1.45,.22,edge],[1.41,.22,green],[.76,.11,green],
-      [.60,.12,dark],[.68,.18,edge],[.69,.27,dark],[.83,.41,green],
-      [.94,.72,green],[1,1.14,green],[1.01,1.21,edge],[.99,1.25,whiteGlaze],
-      [.917,1.24,whiteGlaze],[.895,1.21,edge],[.888,1.18,whiteGlaze],[.87,1.05,whiteGlaze]
-    ];
-    const shadow=(u,v)=>[x+r*(2.42*u+.23),y+r*(2.25*v+.22),.32];
-    mesh.quad(shadow(-1,-1),shadow(1,-1),shadow(1,1),shadow(-1,1),[.02,.09,.06,.45],6);
-    const uv=atlas.rects.crema;
-    for(let i=0;i<32;i++){
-      const [u,v]=circle[i];
-      const light=.83+.22*(-u)-.13*v;
-      const glint=Math.pow(Math.abs(u*.83-v*.55),32);
-      for(let j=1;j<lathe.length;j++){
-        const [a,b]=lathe[j-1],[s,z,col]=lathe[j];
-        const polished=col===edge ? .26 : .11;
-        const intensity=j===8 ? .52 : light+polished*glint;
-        mesh.quad(point(i,a,b),point(i+1,a,b),point(i+1,s,z),point(i,s,z),
-          tint(col,intensity*.86),0,-1,-1,2,2,tint(col,intensity));
-      }
-      mesh.vertex(point(i,0,1.05),uv[0]+uv[2]*.5,uv[1]+uv[3]*.5,white,1);
-      for(const j of [i,i+1]){
-        const t=circle[j];
-        mesh.vertex(point(j,.87,1.05),uv[0]+uv[2]*(1+t[0])/2,uv[1]+uv[3]*(1+t[1])/2,white,1);
-      }
-      const handle=(j,t)=>[x+r*(1.13+(.51+t)*circle[j][0]),y+r*(.24+t)*circle[j][1],r*(.87+circle[j][1]*.2)+.4];
-      mesh.quad(handle(i,-.085),handle(i+1,-.085),handle(i+1,.085),handle(i,.085),
-        tint(edge,.71),0,-1,-1,2,2,tint(edge,1.45));
-    }
-  }
-
   function buildTable(mesh,cam,atlas,wings) {
     const {w,h,sin,rim,a,b}=cam;
     const shape=(t)=>Math.sign(t)*Math.pow(Math.abs(t),.59);
@@ -245,9 +205,7 @@
       mesh.quad([x-width,y-height,.14],[x+width,y-height,.14],[x+width,y+height,.14],[x-width,y+height,.14],
         [1,1,1,alpha],1,...atlas.rects[key]);
     }
-    if(!wings&&w>620&&h>390&&(w>h*1.52||w>940)) {
-      espresso(mesh,cam,atlas);
-    }else if(!wings&&w>h*1.05) {
+    if(!wings&&w>h*1.05&&!(w>620&&h>390&&(w>h*1.52||w>940))) {
       for(const s of [-1,1])mark(s*a*.748,h*.064/sin,Math.min(.061*w,.12*h),Math.min(.053*w,.105*h),'flourish',.43);
     }
     mesh.send(false);
@@ -283,7 +241,9 @@
     const patterned=gl.getUniformLocation(program,'patterned');
     const baseRail=rgb(window.RiverArt.base.felt.rail);
     let currentFelt,currentBack=window.RiverLooks.current.back,currentFace=window.RiverLooks.current.face;
-    const atlas=window.RiverPrint(),palette=atlas.palette.map(rgb);
+    const atlas=window.RiverPrint();
+    let currentChip=window.RiverLooks.current.chip;
+    let palette=window.RiverArt.chipSet(currentChip).colors.map(rgb),spot=rgb(currentChip.spot);
     gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas.sheet);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -361,7 +321,7 @@
         const [u,v]=circle[i],[s,t]=circle[i+1];
         const p=[x+u*r,y+v*r,top],q=[x+s*r,y+t*r,top];
         if(v>=-.001||t>=-.001) {
-          const edge=(!dealer&&i%4===0)?white:color;
+          const edge=(!dealer&&i%4===0)?spot:color;
           const shine=.72+.22*v-.24*u;
           const dark=tint(edge,shine*.54,opacity), bright=tint(edge,shine*1.32,opacity);
           for(let j=0;j<count;j++) {
@@ -376,7 +336,7 @@
       }
     }
     return {resize,stamp,card,stack,slot,margin:(x,side)=>cam.margin(x,side),
-      begin({back,felt,face}){
+      begin({back,felt,face,chip}){
         items.used=0;
         let changed=false;
         if(currentBack!==back){
@@ -386,6 +346,12 @@
         if(currentFace!==face){
           gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,atlas.faceRows(face));
           currentFace=face;changed=true;
+        }
+        if(currentChip!==chip){
+          const set=window.RiverArt.chipSet(chip);
+          palette=set.colors.map(rgb);spot=rgb(chip.spot);
+          set.faces.forEach((disc,i)=>gl.texSubImage2D(gl.TEXTURE_2D,0,168+i*212,900,gl.RGBA,gl.UNSIGNED_BYTE,disc));
+          currentChip=chip;changed=true;
         }
         if(currentFelt!==felt){
           gl.uniform1i(patterned,!!felt.canvas);

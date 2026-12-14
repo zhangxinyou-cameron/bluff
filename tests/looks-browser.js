@@ -71,7 +71,7 @@ async function main(){
       await idle();await host.locator('#shopStatus').filter({hasText:'购买成功'}).waitFor();
     };
     const close=()=>host.keyboard.press('Escape');
-    const origin={back:'spade',felt:'jade',face:'ivory'};
+    const origin={back:'spade',felt:'jade',face:'ivory',chip:'classic'};
     const account=(await api('/api/me')).profile.uid;
     // Old local flags can no longer grant ownership.
     await host.evaluate(uid=>localStorage.setItem('river.looks.v1.'+uid,JSON.stringify({back:'moon'})),account);
@@ -166,15 +166,41 @@ async function main(){
     await host.locator('#shopPreview').waitFor();
     await tab('felt');await buy('ocean');
     await tab('face');await buy('night');
-    await capture(host,'equipped');
-    assert.equal(requests.length,3,'one asset per equipped item');
-    await host.locator('#shopRefresh').click();await idle();
+    await tab('chip');
+    const designs=await host.locator('#shopGrid [data-skin]').evaluateAll(nodes=>nodes.map(n=>n.dataset.skin));
+    const signatures=new Set();
+    assert.equal(designs.length,6);
+    await host.setViewportSize({width:390,height:844});
+    for(const id of designs){
+      await select(id);
+      assert.ok(await fits());
+      if(id==='orbit'){
+        for(const [width,height] of [[320,568],[667,375],[390,844]]){
+          await host.setViewportSize({width,height});
+          assert.ok(await fits(),'chip shop must fit '+width);
+          await capture(host,'chips-'+width);
+        }
+      }
+      await openPreview();
+      assert.ok(await fits());
+      signatures.add(await drawing());
+      await capture(host,'chip-'+id);
+      await leavePreview();
+    }
+    assert.equal(signatures.size,6);
     assert.equal(requests.length,3);
-    await close();
-    const paid={back:'ruby',felt:'ocean',face:'night'};
-    assert.deepEqual(await selected(),paid);
+    assert.equal((await selected()).chip,'classic');
     assert.equal((await api('/api/shop')).balance,4);
-    await host.reload();await host.waitForFunction(()=>RiverLooks.current.face.id==='night');
+    await buy('orbit');
+    await capture(host,'equipped');
+    assert.equal(requests.length,4,'one asset per equipped item');
+    await host.locator('#shopRefresh').click();await idle();
+    assert.equal(requests.length,4);
+    await close();
+    const paid={back:'ruby',felt:'ocean',face:'night',chip:'orbit'};
+    assert.deepEqual(await selected(),paid);
+    assert.equal((await api('/api/shop')).balance,2);
+    await host.reload();await host.waitForFunction(()=>RiverLooks.current.face.id==='night'&&RiverLooks.current.chip.id==='orbit'&&RiverLooks.current.back.id==='ruby'&&RiverLooks.current.felt.id==='ocean');
     assert.deepEqual(await selected(),paid);
     await login(host,'002');
     assert.deepEqual(await selected(),origin);
@@ -199,16 +225,25 @@ async function main(){
     await host.locator('.is-3d').waitFor();await host.waitForTimeout(1750);
     await capture(host,'table');
     const room=roomManager.games.get(code),revision=room.game.revision;
-    const frames=new Set();
-    for(const [kind,id] of [['face','ivory'],['face','night'],['back','spade'],['felt','jade']]){
+    await host.setViewportSize({width:1376,height:856});await host.waitForTimeout(640);
+    await capture(host,'chip-desktop');
+    const frames=[];
+    for(const [kind,id] of [['chip','classic'],['chip','orbit'],['face','ivory'],['face','night'],['back','spade'],['felt','jade']]){
       await host.locator('.top-bar [data-looks]').click();await idle();
       await tab(kind);await select(id);
       await host.evaluate(()=>{window.sampleFrame=true;window.frameSignature=null;});
       await button.click();await idle();
       await host.waitForFunction(()=>window.frameSignature!==null);
-      frames.add(await host.evaluate(()=>window.frameSignature));await close();
+      frames.push(await host.evaluate(()=>window.frameSignature));
+      assert.equal((await selected())[kind],id);
+      await close();
     }
-    assert.equal(frames.size,4);assert.equal(room.game.revision,revision);
+    // Returning to the same chip/face combination should reproduce the exact frame.
+    assert.equal(frames[1],frames[3]);
+    assert.equal(new Set(frames).size,5);
+    assert.equal(room.game.revision,revision);
+    assert.equal(await guest.evaluate(()=>RiverLooks.current.chip.id),'classic');
+    await host.setViewportSize({width:390,height:844});
     assert.equal(await guest.evaluate(()=>RiverLooks.current.face.id),'ivory');
     await host.locator('#salonView').click();
     assert.equal(await host.locator('#salonView').textContent(),'俯视');
@@ -216,6 +251,12 @@ async function main(){
     await host.locator('.salon-table:not(.is-3d)').waitFor();
     assert.ok(await host.locator('.is-self .hole-cards .card').first().evaluate(e=>
       getComputedStyle(e).backgroundImage.includes('data:image/png')));
+    const chipURL=()=>host.locator('.river-chip-stack i:last-child').first().evaluate(e=>getComputedStyle(e).backgroundImage);
+    const orbitURL=await chipURL();
+    assert.ok(orbitURL.includes('data:image/png'));
+    await host.locator('.top-bar [data-looks]').click();await idle();await tab('chip');await select('classic');
+    await button.click();await idle();await close();
+    assert.ok(await chipURL()!==orbitURL);
     await capture(host,'flat');
     await host.locator('#salonView').click();await host.locator('.is-3d').waitFor();
     await guest.locator('.top-bar [data-looks]').click();
@@ -227,7 +268,7 @@ async function main(){
     await host.locator('.top-bar [data-looks]').click();await idle();
     await host.locator('#looksReset').click();await idle();
     assert.deepEqual(await selected(),origin);
-    assert.equal((await api('/api/shop')).balance,4);
+    assert.equal((await api('/api/shop')).balance,2);
     // Install a real skill example into a running server, then equip it.
     const skill=await fs.readFile(path.join(__dirname,'../skills/bluff-skins/SKILL.md'),'utf8');
     const examples=skill.replaceAll('\r','').split('```json\n').slice(1).map(s=>s.split('\n```')[0]);
@@ -245,7 +286,7 @@ async function main(){
     await buy('tidal-star');
     assert.equal(requests.length,before+1);
     assert.equal((await selected()).back,'tidal-star');
-    assert.equal((await api('/api/shop')).balance,2);
+    assert.equal((await api('/api/shop')).balance,0);
     await close();await capture(host,'skill-example');
     assert.deepEqual(errors,[]);
     console.log('Shop passed: isolated accounts, lazy loading, purchases, 4 viewports, 2 clients, live GL updates, 2D, turn prompt and reset.');

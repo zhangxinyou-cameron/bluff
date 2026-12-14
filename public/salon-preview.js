@@ -2,7 +2,7 @@
 (function(){
   'use strict';
   const {surface,printFace}=window.RiverArt;
-  function drawPreview(canvas,{felt,face,back},kind){
+  function drawPreview(canvas,{felt,face,back,chip},kind){
     const c=canvas.getContext('2d');
     c.clearRect(0,0,960,660);
     const oval=(inset,radius=224)=>{
@@ -41,21 +41,20 @@
       else c.drawImage(reverse,0,0);
       c.restore();
     }
-    function chips(x,y,color,count){
-      c.save();c.translate(x,y);c.scale(1,.84);
-      c.shadowColor='#0009';c.shadowBlur=12;c.shadowOffsetY=6;
+    const {faces,colors}=window.RiverArt.chipSet(chip);
+    function chips(x,y,index,count,r=39){
+      c.save();c.translate(x,y);c.scale(r/96,r/96*.84);
+      c.shadowColor='#0009';c.shadowBlur=13;c.shadowOffsetY=7;
       for(let n=0;n<count;n++){
-        c.beginPath();c.arc(0,0,39,0,Math.PI*2);c.fillStyle=color;c.fill();
+        c.beginPath();c.arc(0,0,96,0,Math.PI*2);c.fillStyle=colors[index];c.fill();
         c.shadowBlur=c.shadowOffsetY=0;
-        c.setLineDash([12,15.49]);c.lineWidth=8;c.strokeStyle='#fff1ce';
-        c.beginPath();c.arc(0,0,35,0,Math.PI*2);c.stroke();c.setLineDash([]);
-        c.strokeStyle='#190e0788';c.lineWidth=2;
-        c.beginPath();c.arc(0,0,39,0,Math.PI*2);c.stroke();
-        c.translate(0,-5);
+        c.setLineDash([26,41.54]);c.lineWidth=20;c.strokeStyle=chip.spot;
+        c.beginPath();c.arc(0,0,86,0,Math.PI*2);c.stroke();c.setLineDash([]);
+        c.strokeStyle='#110b18aa';c.lineWidth=3;
+        c.beginPath();c.arc(0,0,96,0,Math.PI*2);c.stroke();
+        if(n<count-1)c.translate(0,-15);
       }
-      c.translate(0,5);c.beginPath();c.arc(0,0,25,0,Math.PI*2);
-      c.strokeStyle='#efce83';c.stroke();c.fillStyle='#fff0ce';
-      c.textAlign='center';c.font='29px Georgia,serif';c.fillText('♠',0,9);c.restore();
+      c.clip();c.drawImage(faces[index],-96,-96);c.restore();
     }
     c.save();
     c.fillStyle='#f7d698bd';c.textAlign='center';c.font='26px Georgia,serif';
@@ -63,6 +62,11 @@
     c.strokeStyle='#f7d69875';c.lineWidth=2;c.beginPath();
     c.moveTo(284,119);c.lineTo(350,119);c.moveTo(610,119);c.lineTo(676,119);c.stroke();
     c.restore();
+    if(kind==='chip'){
+      chips(290,305,1,5,94);chips(490,284,3,4,94);chips(690,306,4,3,94);
+      chips(372,461,0,3,112);chips(598,458,2,2,112);
+      return;
+    }
     if(kind==='back'){
       card(290,340,182,-.22,'K','♠');
       card(468,320,211,-.035);
@@ -77,7 +81,7 @@
       card(606,332,116,.12,'K','♠');
     }
     const y=kind==='felt'?509:552;
-    chips(430,y,'#9f3542',4);chips(509,y-8,'#234364',2);chips(555,y+6,'#b78333',1);
+    chips(430,y,0,4);chips(509,y-8,1,2);chips(555,y+6,2,1);
   }
   window.RiverArt.drawPreview=drawPreview;
 })();

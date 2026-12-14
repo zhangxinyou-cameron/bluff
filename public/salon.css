@@ -96,7 +96,7 @@ body.in-game {background:var(--bg);}
 .salon-table .player-name .player-avatar {flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:12px;width:18px;height:18px;margin:0;}
 .salon-table .player-name .player-position {font:600 10px/1.4 Georgia,serif;color:var(--muted);border:0;background:none;padding:0;flex:none;}
 .salon-table .player-card .player-chips {display:flex;justify-content:center;align-items:center;gap:5px;line-height:1.2;min-height:0;margin:0;color:#f7d897;font:600 14px/1.2 Georgia,serif;}
-.salon-table .player-card .player-chips::before {content:'';display:inline-block;width:10px;height:10px;border-radius:50%;border:1px dashed #ffe1a2;box-shadow:inset 0 0 0 2px #9e5b23;background:#db9e49;}
+.salon-table .player-card .player-chips::before {content:'';display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #f9e6ad85;background:var(--chip-marker,#db9e49) center/cover;}
 .salon-table .player-card .player-chips strong {white-space:nowrap;}
 .is-playing .salon-table .player-card .player-action {
   display:flex;align-items:center;justify-content:center;flex-wrap:nowrap;
@@ -283,7 +283,7 @@ body.in-game {background:var(--bg);}
   width:39px;aspect-ratio:144/210;border:1px solid;border-radius:5px;box-shadow:0 2px 5px #04191570;
   font:bold 18px Georgia;overflow:hidden;
 }
-.skin-sample svg {width:100%;height:100%;display:block;}
+.skin-sample svg,.skin-sample canvas {width:100%;height:100%;display:block;}
 .skin-sample.felt {
   width:min(80%,91px);aspect-ratio:1.75;border-radius:50%;
   background:radial-gradient(ellipse,var(--lit) 16%,var(--edge));border-color:#d9b26c;
@@ -293,6 +293,18 @@ body.in-game {background:var(--bg);}
 #shopFan i:nth-child(1){transform:translateX(-13px) rotate(-20deg);}
 #shopFan i:nth-child(2){transform:rotate(-3deg);}
 #shopFan i:nth-child(3){transform:translateX(16px) rotate(16deg);}
+.skin-sample.chip {
+  width:50px;aspect-ratio:1;border-radius:50%;border:1px solid var(--trim);
+  background:radial-gradient(circle,var(--disc) 0 42%,var(--trim) 43% 45%,var(--disc) 46% 48%,var(--spot) 49% 51%,transparent 52%),
+    repeating-conic-gradient(var(--spot) 0 16deg,var(--disc) 16deg 45deg);
+  box-shadow:0 2px var(--disc),0 3px #061510,0 5px 6px #0005;
+}
+#shopFan .chip {top:12px;box-shadow:0 3px var(--disc),0 5px #061510,0 8px 11px #0006;}
+#shopFan .chip:first-child {transform:translate(-31px,-9px) rotate(-12deg);}
+#shopFan .chip:nth-child(2) {transform:translate(30px,-6px) rotate(14deg);}
+#shopFan .chip:last-child {transform:translate(0,15px);}
+#looksDialog .shop-tabs {gap:3px;}
+#looksDialog .shop-tabs button {padding:0;white-space:nowrap;}
 .shop-caption {text-align:center;text-shadow:0 2px 5px #0008;transform:translateY(4px);max-width:45%;min-width:0;}
 .shop-caption strong,.try-product strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
 #looksDialog #shopPreview {

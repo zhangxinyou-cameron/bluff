@@ -1,0 +1,14 @@
+{
+  "name": "冰晶棱镜",
+  "price": 2,
+  "colors": {
+    "red": "#BD3562",
+    "blue": "#394CA8",
+    "gold": "#B67A3A",
+    "black": "#382F69",
+    "green": "#107C94",
+    "spot": "#E3EBFF",
+    "trim": "#BEA1FC"
+  },
+  "stamp": "M46 86L69 60H123L146 86L96 139Z"
+}

@@ -6,12 +6,13 @@ const inflateAsync = require('node:util').promisify(inflate);
 const { error } = require('./accounts');
 const { readRecords, writeRecord } = require('./local-store');
 
-const slots = ['back','felt','face'];
+const slots = ['back','felt','face','chip'];
 const fields = {
   back: ['top','bottom','trim'], felt: ['edge','light','rail'],
-  face: ['top','bottom','trim','black','red']
+  face: ['top','bottom','trim','black','red'],
+  chip: ['red','blue','gold','black','green','spot','trim']
 };
-const defaults = { back:'spade', felt:'jade', face:'ivory' };
+const defaults = { back:'spade', felt:'jade', face:'ivory', chip:'classic' };
 const key = (kind,id) => kind+'/'+id;
 const validId = id => typeof id==='string' && /^[a-z][a-z0-9-]{0,39}$/.test(id);
 const color = value => typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
@@ -96,7 +97,8 @@ async function artwork({item,dir,vector,image}) {
 async function thumbnail(desc){
   const sharp=require('sharp');
   const {kind,layers,png}=await artwork(desc);
-  const [width,height,view]=kind==='felt'?[512,244,'1024 488']:[108,158,'144 210'];
+  const [width,height,view]=kind==='felt'?[512,244,'1024 488']:
+    kind==='chip'?[96,96,'192 192']:[108,158,'144 210'];
   const base=png
     ?sharp(Buffer.from(png,'base64'),{limitInputPixels:2048*2048}).resize(width,height,{fit:'fill'})
     :sharp({create:{width,height,channels:4,background:'#00000000'}});

@@ -2,12 +2,13 @@
    printed at the same resolution and sampled with mipmaps by the 3D renderer. */
 (function () {
   'use strict';
-  // Only the free set is bundled. The shop resolves the three active styles.
+  // Only the free set is bundled. The shop resolves the active styles.
   const base={
     back:{kind:'back',id:'spade',name:'墨金',top:'#213044',bottom:'#101924',trim:'#ddb86e',
       stamp:'M72 71C60 86 43 93 43 108C43 124 61 129 69 117Q68 130 60 136H84Q76 130 75 117C83 129 101 124 101 108C101 93 84 86 72 71Z M72 25l4 6-4 6-4-6z M72 173l4 6-4 6-4-6z'},
     felt:{kind:'felt',id:'jade',name:'翡翠绿',edge:'#052a26',light:'#0b634b',rail:'#285143'},
-    face:{kind:'face',id:'ivory',name:'象牙白',top:'#fffefa',bottom:'#f3efe4',trim:'#abb39d',black:'#122634',red:'#c43243'}
+    face:{kind:'face',id:'ivory',name:'象牙白',top:'#fffefa',bottom:'#f3efe4',trim:'#abb39d',black:'#122634',red:'#c43243'},
+    chip:{kind:'chip',id:'classic',name:'经典花棱',red:'#c03942',blue:'#24619e',gold:'#d18c28',black:'#273348',green:'#168775',spot:'#fcfaf1',trim:'#dbad5d'}
   };
   function artwork(c,item,w,h){
     if(item.image)c.drawImage(item.image,0,0,w,h);
@@ -19,9 +20,10 @@
   }
   function surface(item){
     const canvas=document.createElement('canvas'),felt=item.kind==='felt';
-    const w=canvas.width=felt?1024:144,h=canvas.height=felt?488:210;
+    const chip=item.kind==='chip';
+    const w=canvas.width=felt?1024:chip?192:144,h=canvas.height=felt?488:chip?192:210;
     const c=canvas.getContext('2d');
-    if(felt){
+    if(felt||chip){
       artwork(c,item,w,h);
       return canvas;
     }
@@ -57,7 +59,48 @@
     c.strokeStyle=face.trim;
     c.beginPath();c.moveTo(16,100);c.lineTo(30,100);c.moveTo(114,100);c.lineTo(128,100);c.stroke();
   }
-  window.RiverArt={base,surface,printFace};
+  // Five colours share one centre print. Keep only live/preview items reachable.
+  const chipCache=new WeakMap();
+  function chipSet(item){
+    if(chipCache.has(item))return chipCache.get(item);
+    const colors=[item.red,item.blue,item.gold,item.black,item.green];
+    const faces=colors.map(color=>{
+      const disc=document.createElement('canvas');
+      disc.width=disc.height=192;
+      const c=disc.getContext('2d');
+      const ring=(radius,ink,width)=>{
+        c.beginPath();c.arc(0,0,radius,0,Math.PI*2);
+        c.strokeStyle=ink;c.lineWidth=width;c.stroke();
+      };
+      c.translate(96,96);
+      c.fillStyle=color;c.fillRect(-96,-96,192,192);
+      for(let i=0;i<8;i++){
+        c.fillStyle=item.spot;c.fillRect(-13,-98,26,25);
+        c.fillStyle=item.trim;c.fillRect(18,-96,5,21);
+        c.rotate(Math.PI/4);
+      }
+      ring(92,'#ffffff60',2);ring(68,item.spot,4);
+      c.setLineDash([4,7]);ring(62,item.trim,3);c.setLineDash([]);
+      ring(56,item.trim,2);
+      if(item.canvas)c.drawImage(item.canvas,-96,-96);
+      else if(item.stamp){
+        c.save();c.translate(-96,-96);c.fillStyle=item.spot;c.fill(new Path2D(item.stamp));c.restore();
+      }else{
+        const petal=new Path2D('M0 0 Q-15 -34 0 -46 Q15 -34 0 0');
+        c.fillStyle=item.spot;
+        for(let i=0;i<8;i++){c.fill(petal);c.rotate(Math.PI/4);}
+        ring(6,item.trim,5);
+      }
+      const light=c.createLinearGradient(-35,-96,35,96);
+      light.addColorStop(0,'#fff9dd39');light.addColorStop(.44,'#fffef700');light.addColorStop(1,'#0d0e2360');
+      c.fillStyle=light;c.fillRect(-96,-96,192,192);
+      return disc;
+    });
+    const set={colors,faces};
+    chipCache.set(item,set);
+    return set;
+  }
+  window.RiverArt={base,surface,printFace,chipSet};
   window.RiverPrint = function printAtlas() {
     const sheet = document.createElement('canvas');
     sheet.width = sheet.height = 2048;
@@ -78,11 +121,6 @@
     function circle(r, fill) {
       c.beginPath(); c.arc(0, 0, r, 0, tau);
       if (fill) { c.fillStyle = fill; c.fill(); } else c.stroke();
-    }
-    function gradient(x, y, ...stops) {
-      const g = c.createLinearGradient(0, 0, x, y);
-      stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col));
-      return g;
     }
     function motif(x, y, size, color) {
       c.save(); c.translate(x, y); c.scale(size, size);
@@ -112,24 +150,11 @@
       c=rows.getContext('2d');faces(face);c=null;
       return rows;
     }
-    const {back,face,felt}=window.RiverLooks.current;
+    const {back,face,felt,chip}=window.RiverLooks.current;
     faces(face);
     tile('back',6,1550,144,210,()=>c.drawImage(back.canvas||surface(back),0,0));
     if(felt.canvas)c.drawImage(felt.canvas,256,1550);
-    const palette = ['#c03942','#24619e','#d18c28','#273348','#168775'];
-    palette.forEach((col, i) => tile('chip'+i, 168 + i*212, 900, 192, 192, () => {
-      c.translate(96,96); c.fillStyle = col; c.fillRect(-96,-96,192,192);
-      for(let j=0;j<8;j++) {
-        c.fillStyle = ivory; c.fillRect(-13,-98,26,26);
-        c.fillStyle = foil; c.fillRect(19,-96,5,22);
-        c.rotate(tau/8);
-      }
-      c.strokeStyle = '#fff6cc'; c.lineWidth = 4; circle(68);
-      c.strokeStyle = foil; c.lineWidth = 3; circle(56);
-      c.setLineDash([4,7]); circle(62); c.setLineDash([]);
-      motif(0,24,1,ivory);
-      c.fillStyle = gradient(0, 100, '#ffffff13','#11111b48'); c.fillRect(-96,-96,192,192);
-    }));
+    chipSet(chip).faces.forEach((disc,i)=>tile('chip'+i,168+i*212,900,192,192,()=>c.drawImage(disc,0,0)));
     tile('button', 1240,900,192,192, () => {
       c.translate(96,96); c.fillStyle = ivory; c.fillRect(-96,-96,192,192);
       c.strokeStyle='#815232'; c.lineWidth=7; circle(81);
@@ -157,25 +182,6 @@
       }
       circle(70,'#0f4039');circle(70);motif(0,32,1.35,foil);
     });
-    tile('crema',1454,900,192,192,()=>{
-      c.translate(96,96);
-      const coffee=c.createRadialGradient(0,0,4,0,0,96);
-      coffee.addColorStop(0,'#bf7540'); coffee.addColorStop(.77,'#a55729');
-      coffee.addColorStop(.93,'#e1a564'); coffee.addColorStop(1,'#693416');
-      c.fillStyle=coffee;c.fillRect(-96,-96,192,192);
-      c.rotate(-.35);c.fillStyle='#fff1ce';
-      for(const s of [-1,1]){
-        c.save();c.scale(s,1);
-        for(let j=0;j<5;j++) {
-          c.beginPath();c.moveTo(0,52-j*19);
-          c.quadraticCurveTo(50-j*6,42-j*18,60-j*7,-23-j*8);
-          c.quadraticCurveTo(41-j*6,6-j*11,0,23-j*15);
-          c.fill();
-        }
-        c.restore();
-      }
-      c.strokeStyle='#fff4d9';c.lineWidth=6;line(0,-52,0,69);
-    });
-    return {sheet,rects,palette,faceRows};
+    return {sheet,rects,faceRows};
   };
 })();

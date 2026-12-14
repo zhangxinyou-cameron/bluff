@@ -5,8 +5,9 @@ import sys
 from pathlib import Path
 
 FIELDS = {"back": ("top", "bottom", "trim"), "face": ("top", "bottom", "trim", "black", "red"),
-          "felt": ("edge", "light", "rail")}
-RESERVED = {"back": "spade", "face": "ivory", "felt": "jade"}
+          "felt": ("edge", "light", "rail"),
+          "chip": ("red", "blue", "gold", "black", "green", "spot", "trim")}
+RESERVED = {"back": "spade", "face": "ivory", "felt": "jade", "chip": "classic"}
 
 
 def require(condition, message):
