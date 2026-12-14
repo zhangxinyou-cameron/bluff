@@ -37,7 +37,7 @@ def check(folder, slot):
     data = read(folder / "skin.json", 4096)
     name, price, colors = data["name"], data["price"], data["colors"]
     require(isinstance(name, str) and name.strip() and len(name.encode("utf-16-le")) <= 32, "检查 name")
-    require(type(price) is int and 2 <= price <= 999999, "检查 price")
+    require(type(price) is int and (price == 0 or 2 <= price <= 999999), "检查 price")
     require(all(color(colors[k]) for k in FIELDS[slot]), "检查 colors")
     if "mid" in colors:
         require(slot == "back" and color(colors["mid"]), "检查 mid")

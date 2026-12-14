@@ -36,7 +36,7 @@ function descriptor(root,kind,id) {
   if(!fileInfo(file,4096))throw invalid();
   const raw=fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'');
   const {name,price,colors,stamp=''}=JSON.parse(raw);
-  if(typeof name!=='string'||!name.trim()||name.length>16||!Number.isSafeInteger(price)||price<2||price>999999||
+  if(typeof name!=='string'||!name.trim()||name.length>16||!Number.isSafeInteger(price)||(price!==0&&(price<2||price>999999))||
       !colors||!fields[kind].every(k=>color(colors[k]))||
       (stamp!==''&&(!shape(stamp)||stamp.length>320)))throw invalid();
   const item={id,kind,name:name.trim(),price,stamp};
@@ -195,8 +195,8 @@ class SkinShop {
     return job;
   }
   async asset(uid,kind,id,version){
-    if(!Object.hasOwn(this.wallet(uid).owned,key(kind,id)))throw error(403,'请先购买皮肤');
     const desc=this.find(kind,id);
+    if(desc.item.price!==0&&!Object.hasOwn(this.wallet(uid).owned,key(kind,id)))throw error(403,'请先购买皮肤');
     if(version!==desc.item.version)throw error(409,'皮肤已更新，请刷新商店');
     try{return await artwork(desc);}catch{throw invalid();}
   }
@@ -206,18 +206,20 @@ class SkinShop {
       return this.state(uid);
     }
     if(!slots.includes(kind)||!validId(id)||!['buy','equip'].includes(action))throw error(400,'请选择正确的商品和操作');
-    const free=id===defaults[kind];
+    const builtin=id===defaults[kind];
     const k=key(kind,id);
+    const desc=builtin?null:this.find(kind,id);
+    const free=builtin||desc.item.price===0;
     if(action==='buy'){
-      if(free||Object.hasOwn(this.wallet(uid).owned,k))throw error(409,'已经拥有该皮肤');
-      const desc=this.find(kind,id);
+      if(free)throw error(409,'此款免费，可直接装备');
+      if(Object.hasOwn(this.wallet(uid).owned,k))throw error(409,'已经拥有该皮肤');
       if(desc.item.version!==version||desc.item.price!==price)throw error(409,'商品有变化，请刷新后重新确认');
       if(this.wallet(uid).balance<price)throw error(409,'联赛币不足');
       try{await artwork(desc);}catch{throw invalid();}
       if(this.find(kind,id).item.version!==version)throw error(409,'商品已更新，请重新确认');
-    }else if(!free){
-      if(!Object.hasOwn(this.wallet(uid).owned,k))throw error(403,'请先购买皮肤');
-      if(this.find(kind,id).item.version!==version)throw error(409,'皮肤已更新，请刷新商店');
+    }else if(!builtin){
+      if(!free&&!Object.hasOwn(this.wallet(uid).owned,k))throw error(403,'请先购买皮肤');
+      if(desc.item.version!==version)throw error(409,'皮肤已更新，请刷新商店');
     }
     // Re-read after all async validation. The check and durable write below
     // run in the same event-loop turn, also for concurrent tabs.

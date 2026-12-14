@@ -47,7 +47,7 @@ test('receipts survive retries and restart, compensate voids once, and survive a
   await stored.archive.backfill;
   for(const m of stored.matches.values()){next.reconcile(m);next.reconcile(m);}
   assert.equal(next.state('alice').balance,3);
-  const item=(await shop.catalog('alice',true)).items[0];
+  const item=(await shop.catalog('alice',true)).items.find(item=>item.price===2);
   await shop.change('alice',{action:'buy',...item});
   stats.save({...a,voidReason:'invalid'});stats.save({...a,voidReason:'invalid'});
   assert.equal(shop.state('alice').balance,-2);
@@ -60,20 +60,20 @@ test('one durable purchase even when two tabs submit concurrently, prices and ow
   const {root,accounts,shop,play}=fixture(t);
   const items=(await shop.catalog('alice',true)).items;
   assert.equal(items.filter(i=>i.price===2).length>=12,true);
-  const item=items.find(i=>i.id==='ruby'),order={...item,action:'buy'};
+  const item=items.find(i=>i.id==='river'),order={...item,action:'buy'};
   await assert.rejects(shop.change('alice',order),{status:409});
   await assert.rejects(shop.change('bob',{...order,action:'equip'}),{status:403});
-  await assert.rejects(shop.asset('bob','back','ruby',item.version),{status:403});
+  await assert.rejects(shop.asset('bob','back','river',item.version),{status:403});
   play(2000);
   await assert.rejects(shop.change('alice',{...order,price:0}),{status:409});
   await assert.rejects(shop.change('alice',{...order,id:'../x'}),{status:400});
   const pair=await Promise.allSettled([shop.change('alice',order),shop.change('alice',order)]);
   assert.equal(pair.filter(r=>r.status==='fulfilled').length,1);
   assert.equal(shop.state('alice').balance,2);
-  assert.equal(shop.state('alice').equipped.back,'ruby');
+  assert.equal(shop.state('alice').equipped.back,'river');
   const resumed=new SkinShop(root,accounts);
   assert.deepEqual(resumed.state('alice'),shop.state('alice'));
-  assert.equal((await resumed.asset('alice','back','ruby',item.version)).layers.length>0,true);
+  assert.equal((await resumed.asset('alice','back','river',item.version)).layers.length>0,true);
   await resumed.change('alice',{action:'reset'});
   await resumed.change('alice',{...order,action:'equip'});
   assert.equal(resumed.state('alice').balance,2);
@@ -82,7 +82,7 @@ test('one durable purchase even when two tabs submit concurrently, prices and ow
 test('preview raster is versioned, deduplicated, and never grants an asset or changes a wallet',async t=>{
   const {shop}=fixture(t);
   const {items}=await shop.catalog('alice',true);
-  const {id,kind,version}=items.find(item=>item.id==='ruby');
+  const {id,kind,version}=items.find(item=>item.id==='river');
   const before=shop.state('alice');
   await assert.rejects(shop.preview(kind,id,'stale'),{status:409});
   await assert.rejects(shop.preview(kind,'../ruby',version),{status:404});
@@ -121,6 +121,27 @@ test('legacy inventory gains a free chip set and paid chip designs remain person
   const again=await shop.change('alice',{action:'equip',kind:'chip',id:'classic'});
   assert.equal(again.balance,state.balance);
   assert.ok(again.owned.includes('chip/orbit'));
+});
+test('classic free items can be equipped with zero coins and keep previous ownership',async t=>{
+  const {root,shop,accounts}=fixture(t);
+  shop.commit({...shop.wallet('alice'),owned:{'back/ruby':2},equipped:{back:'ruby'}});
+  const free=(await shop.catalog('bob',true)).items.filter(item=>item.price===0);
+  assert.equal(free.length,8);
+  for(const item of free){
+    await assert.rejects(shop.change('bob',{...item,action:'buy'}),{status:409});
+    await assert.rejects(shop.change('bob',{...item,action:'equip',version:'old'}),{status:409});
+    const state=await shop.change('bob',{...item,action:'equip'});
+    assert.equal(state.balance,0);
+    assert.equal(state.equipped[item.kind],item.id);
+    assert.deepEqual(state.owned,[]);
+    const asset=await shop.asset('bob',item.kind,item.id,item.version);
+    assert.equal(asset.id,item.id);
+  }
+  const restarted=new SkinShop(root,accounts);
+  assert.deepEqual(restarted.state('bob'),shop.state('bob'));
+  assert.equal(restarted.boot('bob').selected.length,4);
+  assert.deepEqual(restarted.state('alice').owned,['back/ruby']);
+  assert.equal(restarted.state('alice').equipped.back,'ruby');
 });
 test('drop-in folders refresh, stale prices and invalid art cannot be charged, missing styles fall back',async t=>{
   const {shop,root,play}=fixture(t);

@@ -101,7 +101,7 @@ async function main(){
     const fits=()=>host.locator('#looksDialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.scrollHeight<=d.clientHeight+1);
     const previews=[];
     host.on('request',r=>{if(r.url().includes('/api/skin-preview?'))previews.push(r.url());});
-    await shop();await idle();await select('ruby');
+    await shop();await idle();await select('river');
     assert.equal(previews.length,0);
     await openPreview();
     const red=await drawing();
@@ -114,7 +114,7 @@ async function main(){
     assert.equal(previews.length,1);
     await host.locator('#tryNext').click();
     await host.locator('#tryTable').waitFor();
-    assert.notEqual(await host.locator('#tryName').innerText(),'红钻');
+    assert.notEqual(await host.locator('#tryName').innerText(),'落日');
     await host.locator('#tryPrev').click();
     await host.locator('#tryTable').waitFor();
     assert.ok(await drawing()===red);
@@ -151,7 +151,7 @@ async function main(){
     await shop();await idle();
     for(const [width,height] of [[390,844],[320,568],[667,375],[1280,800]]){
       await host.setViewportSize({width,height});
-      await select('ruby');
+      await select('river');
       const fit=await host.locator('#looksDialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.scrollHeight<=d.clientHeight+1);
       await capture(host,'menu-'+width);
       assert.ok(fit,'shop must fit '+width+'x'+height);
@@ -161,17 +161,17 @@ async function main(){
       await leavePreview();
     }
     await tab('face');await select('night');await openPreview();await capture(host,'preview-face');await leavePreview();
-    await tab('felt');await select('ocean');await openPreview();await capture(host,'preview-felt');await leavePreview();
+    await tab('felt');await select('slate');await openPreview();await capture(host,'preview-felt');await leavePreview();
     assert.equal((await api('/api/shop')).balance,10);
     assert.deepEqual(await selected(),origin);
     assert.equal(requests.length,0,'catalog and preview do not load paid art');
-    await tab('back');await select('ruby');await openPreview();
+    await tab('back');await select('river');await openPreview();
     await button.click();await host.locator('#looksReset').filter({hasText:'取消'}).click();
     assert.equal((await api('/api/shop')).balance,10);
     await button.click();await button.filter({hasText:'确认花费'}).click();await idle();
     await host.locator('#shopStatus').filter({hasText:'购买成功'}).waitFor();
     await host.locator('#shopPreview').waitFor();
-    await tab('felt');await buy('ocean');
+    await tab('felt');await buy('slate');
     await tab('face');await buy('night');
     await tab('chip');
     const designs=['classic',...(await api('/api/shop')).items.filter(item=>item.kind==='chip').map(item=>item.id)];
@@ -204,17 +204,17 @@ async function main(){
     await host.locator('#shopRefresh').click();await idle();
     assert.equal(requests.length,4);
     await close();
-    const paid={back:'ruby',felt:'ocean',face:'night',chip:'orbit'};
+    const paid={back:'river',felt:'slate',face:'night',chip:'orbit'};
     assert.deepEqual(await selected(),paid);
     assert.equal((await api('/api/shop')).balance,2);
-    await host.reload();await host.waitForFunction(()=>RiverLooks.current.face.id==='night'&&RiverLooks.current.chip.id==='orbit'&&RiverLooks.current.back.id==='ruby'&&RiverLooks.current.felt.id==='ocean');
+    await host.reload();await host.waitForFunction(()=>RiverLooks.current.face.id==='night'&&RiverLooks.current.chip.id==='orbit'&&RiverLooks.current.back.id==='river'&&RiverLooks.current.felt.id==='slate');
     assert.deepEqual(await selected(),paid);
     await login(host,'002');
     assert.deepEqual(await selected(),origin);
     const other=await api('/api/shop');
     assert.equal(other.balance,0);assert.equal(other.owned.length,0);
     await login(host,'001',false);
-    await host.waitForFunction(()=>RiverLooks.current.back.id==='ruby'&&RiverLooks.current.face.id==='night');
+    await host.waitForFunction(()=>RiverLooks.current.back.id==='river'&&RiverLooks.current.face.id==='night');
     await host.setViewportSize({width:390,height:844});
     await host.locator('#createBtn').click();
     await host.locator('#waitTip').filter({hasText:'房间已创建'}).waitFor();
@@ -293,6 +293,25 @@ async function main(){
     assert.equal((await selected()).back,'fixture-tidal-star');
     assert.equal((await api('/api/shop')).balance,0);
     await close();await capture(host,'skill-example');
+    await host.locator('.top-bar [data-looks]').click();await idle();
+    const prior=await api('/api/shop');
+    const classics={"绯红":{"back":"ruby","felt":"claret","face":"rose","chip":"ember"},"青花":{"back":"tide","felt":"ocean","face":"porcelain","chip":"lotus"}};
+    for(const [name,group] of Object.entries(classics)){
+      for(const [category,id] of Object.entries(group)){
+        await tab(category);await select(id);
+        assert.match(await host.locator('#shopSubtitle').textContent(),/免费/);
+        assert.equal(await button.textContent(),'立即装备');
+        await openPreview();await button.click();await idle();
+        assert.equal((await selected())[category],id);
+      }
+      assert.deepEqual(await selected(),group);
+      await capture(host,name+'-free');
+    }
+    const saved=await api('/api/shop');
+    assert.equal(saved.balance,0);
+    assert.deepEqual(saved.owned,prior.owned);
+    await close();
+
     assert.deepEqual(errors,[]);
     console.log('Shop passed: isolated accounts, lazy loading, purchases, 4 viewports, 2 clients, live GL updates, 2D, turn prompt and reset.');
   }finally{

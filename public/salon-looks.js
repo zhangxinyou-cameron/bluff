@@ -14,7 +14,8 @@
   let state={balance:0,owned:[],equipped:{}};
   const owned=item=>!item.price||state.owned.includes(item.kind+'/'+item.id);
   const active=item=>item.id===current[item.kind].id;
-  const all=()=>[base[kind],...items.filter(item=>item.kind===kind)];
+  const all=()=>[base[kind],...items.filter(item=>item.kind===kind)
+    .sort((a,b)=>Number(a.price!==0)-Number(b.price!==0))];
   const style=(node,key,value)=>node.style.setProperty('--'+key,value);
 
   function balance(amount){
@@ -143,7 +144,7 @@
     if(kind==='chip')fan.replaceChildren(...['blue','gold','red'].map(tone=>sample(set.chip,tone)));
     else fan.replaceChildren(sample(set.face,'black'),sample(set.back),kind==='back'?sample(set.back):sample(set.face,'red'));
     el('shopTitle').textContent=focus.name;
-    el('shopSubtitle').textContent=active(focus)?'当前装备':owned(focus)?'已拥有 · 可装备':focus.price+' 枚联赛币';
+    el('shopSubtitle').textContent=active(focus)?'当前装备':focus.price===0?'免费 · 可装备':owned(focus)?'已拥有 · 可装备':focus.price+' 枚联赛币';
   }
   const panel=el('tryOn'),canvas=el('tryTable'),notice=el('tryMessage');
   const trigger=el('shopPreview'),original=el('tryOriginal'),sampleButton=el('trySample');
@@ -246,7 +247,7 @@
       b.dataset.skin=item.id;
       b.setAttribute('aria-pressed',item===focus);
       name.textContent=item.name;
-      note.textContent=active(item)?'✓ 已装备':owned(item)?'已拥有':'♠ '+item.price+' 币';
+      note.textContent=active(item)?'✓ 已装备':item.price===0?'免费':owned(item)?'已拥有':'♠ '+item.price+' 币';
       if(owned(item))note.className='owned';
       b.append(sample(active(item)?current[kind]:item,kind==='face'?'red':null),name,note);
       b.onclick=()=>{if(!busy){focus=item;confirming=false;render();el('shopGrid').querySelector('[aria-pressed=true]').focus({preventScroll:true});}};
