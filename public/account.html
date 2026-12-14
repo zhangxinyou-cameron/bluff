@@ -3,14 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c201e">
   <title>登录 · THE RIVER 3D</title>
   <link rel="stylesheet" href="/club.css">
   <link rel="stylesheet" href="/river-theme.css">
+  <link rel="stylesheet" href="/site-theme.css">
+  <script src="/site-theme.js"></script>
   <script src="/account-client.js" defer></script>
 </head>
 <body class="identity-page">
   <main class="identity-card">
-    <div class="club-brand river-club-brand"><span class="river-mark" aria-hidden="true">♠</span><span>THE RIVER<small>河岸牌室 · 3D</small></span></div>
+    <div class="identity-brand-row">
+      <div class="club-brand river-club-brand"><span class="river-mark" aria-hidden="true">♠</span><span>THE RIVER<small>河岸牌室 · 3D</small></span></div>
+      <button class="river-theme-trigger" type="button" data-theme-picker aria-label="网页配色" aria-haspopup="dialog" hidden>配色</button>
+    </div>
     <h1 id="accountHeading">登录牌桌</h1>
     <form id="accountForm">
       <label>数字账号<input name="number" inputmode="numeric" pattern="[0-9]+" maxlength="128" autocomplete="username" required autofocus></label>

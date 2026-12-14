@@ -32,7 +32,7 @@ async function readBody(req) {
   return data;
 }
 
-const accountAssets = new Set(['/account.html', '/account-client.js', '/club.css', '/river-theme.css']);
+const accountAssets = new Set(['/account.html', '/account-client.js', '/club.css', '/river-theme.css', '/site-theme.css', '/site-theme.js']);
 
 async function identityHttp(req, res, access, accounts, stats, leagues, rooms, revoke, collections) {
   const url = new URL(req.url, 'http://localhost');

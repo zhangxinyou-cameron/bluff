@@ -20,6 +20,8 @@
 <link rel="stylesheet" href="/table-bundle.css">
 <link rel="stylesheet" href="/river-theme.css">
 <link rel="stylesheet" href="/salon.css">
+<link rel="stylesheet" href="/site-theme.css">
+<script src="/site-theme.js"></script>
 <script src="/account-client.js" defer></script>
 <script src="/table-bundle.js" defer></script>
 </head>
@@ -37,6 +39,7 @@
         <label for="sfxVolume">操作音效 <input id="sfxVolume" type="range" min="0" max="100" value="55"></label>
         <div class="sound-note" id="audioStatus" role="status">开牌后播放 · 慢拍爵士</div>
       </div></details>
+      <button class="river-theme-trigger" type="button" data-theme-picker aria-label="网页配色" aria-haspopup="dialog" hidden>配色</button>
       <form action="/auth/logout" method="post"><button class="sound-button" title="退出访问验证">退出</button></form>
     </div>
   </div>

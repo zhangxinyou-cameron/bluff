@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c201e">
   <title>联赛与赛报 · THE RIVER 3D</title>
   <link rel="stylesheet" href="/club.css">
   <link rel="stylesheet" href="/river-theme.css">
+  <link rel="stylesheet" href="/site-theme.css">
+  <script src="/site-theme.js"></script>
   <script src="/avatars.js" defer></script>
   <script src="/account-client.js" defer></script>
   <script src="/club.js" defer></script>
@@ -18,6 +21,7 @@
         <a class="club-button club-secondary" href="/">牌桌大厅</a>
         <a class="club-button club-secondary" id="leagueNav" href="/club.html" hidden>联赛</a>
         <a class="club-button club-secondary" id="profileNav" href="/club.html?profile">个人档案</a>
+        <button class="river-theme-trigger" type="button" data-theme-picker aria-label="网页配色" aria-haspopup="dialog" hidden>配色</button>
       </nav>
     </header>
     <p id="clubStatus" role="status" hidden></p>
