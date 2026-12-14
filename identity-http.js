@@ -69,6 +69,13 @@ async function identityHttp(req, res, access, accounts, stats, leagues, rooms, r
     }else throw error(405,'请求方式无效');
     return true;
   }
+  if(pathname==='/api/skin-preview' && req.method==='GET'){
+    const p=url.searchParams;
+    const image=await stats.shop.preview(p.get('kind'),p.get('id'),p.get('version'));
+    res.writeHead(200,{'Content-Type':'image/webp','Cache-Control':'private, max-age=86400, immutable'});
+    res.end(image);
+    return true;
+  }
   if(pathname==='/api/skin' && req.method==='GET'){
     const p=url.searchParams;
     if(p.get('uid')!==uid)throw error(403,'账号不匹配');

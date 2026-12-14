@@ -79,6 +79,23 @@ test('one durable purchase even when two tabs submit concurrently, prices and ow
   assert.equal(resumed.state('alice').balance,2);
   assert.equal(resumed.state('bob').owned.length,0);
 });
+test('preview raster is versioned, deduplicated, and never grants an asset or changes a wallet',async t=>{
+  const {shop}=fixture(t);
+  const {items}=await shop.catalog('alice',true);
+  const {id,kind,version}=items.find(item=>item.id==='ruby');
+  const before=shop.state('alice');
+  await assert.rejects(shop.preview(kind,id,'stale'),{status:409});
+  await assert.rejects(shop.preview(kind,'../ruby',version),{status:404});
+  const [a,b]=await Promise.all([shop.preview(kind,id,version),shop.preview(kind,id,version)]);
+  assert.equal(a,b);
+  assert.equal(await shop.preview(kind,id,version),a);
+  const meta=await require('sharp')(a).metadata();
+  assert.deepEqual([meta.format,meta.width,meta.height],['webp',108,158]);
+  assert.equal(shop.rendering.size,0);
+  assert.deepEqual(shop.state('alice'),before);
+  await assert.rejects(shop.asset('alice',kind,id,version),{status:403});
+  await assert.rejects(shop.change('alice',{action:'equip',kind,id,version}),{status:403});
+});
 test('drop-in folders refresh, stale prices and invalid art cannot be charged, missing styles fall back',async t=>{
   const {shop,root,play}=fixture(t);
   play(4000);
@@ -94,7 +111,10 @@ test('drop-in folders refresh, stale prices and invalid art cannot be charged, m
   const stale=await buy();write(4);
   await assert.rejects(shop.change('alice',stale),{status:409});
   fs.writeFileSync(path.join(dir,'art.json'),'[{"d":"<script>","fill":"#ffffff"}]');
-  await assert.rejects(shop.change('alice',await buy()),{status:422});
+  const bad=await buy();
+  await assert.rejects(shop.preview(bad.kind,bad.id,bad.version),{status:422});
+  assert.equal(shop.rendering.size,0);
+  await assert.rejects(shop.change('alice',bad),{status:422});
   assert.equal(shop.state('alice').balance,8);
   fs.writeFileSync(path.join(dir,'art.json'),'[{"d":"M10 5L50 60Z","fill":"#ffffff"}]');
   await shop.change('alice',await buy());
@@ -120,6 +140,9 @@ test('a PNG-only felt can be equipped and a damaged PNG is rejected before payme
   assert.equal(shop.state('alice').balance,2);
   fs.writeFileSync(file,png);
   const good=await order();
+  const preview=await shop.preview(good.kind,good.id,good.version);
+  const {width,height}=await require('sharp')(preview).metadata();
+  assert.deepEqual([width,height],[512,244]);
   await shop.change('alice',good);
   assert.equal((await shop.asset('alice','felt','pearl',good.version)).png,png.toString('base64'));
 });

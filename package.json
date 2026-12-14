@@ -18,6 +18,9 @@
     "test:operation": "node tests/operation-simulation.js",
     "test:league": "node tests/league-browser.js"
   },
-  "dependencies": { "ws": "8.22.0" },
+  "dependencies": {
+    "sharp": "0.35.5",
+    "ws": "8.22.0"
+  },
   "devDependencies": { "playwright": "1.62.1" }
 }

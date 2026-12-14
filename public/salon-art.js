@@ -44,7 +44,20 @@
     return canvas;
   }
   for(const skin of Object.values(base))skin.price=0;
-  window.RiverArt={base,surface};
+  // Share the actual rank, suit and paper printing with the shop preview.
+  function printFace(c,paper,face,r,s,red){
+    c.drawImage(paper,0,0);
+    c.fillStyle=red?face.red:face.black;
+    c.textAlign='center';
+    c.font='bold 83px Georgia, "Times New Roman", serif';
+    c.fillText(r,72,80,121);
+    c.font='96px "Segoe UI Symbol", "Apple Symbols", serif';
+    const metrics=c.measureText(s);
+    c.fillText(s,72,149+(metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent)/2);
+    c.strokeStyle=face.trim;
+    c.beginPath();c.moveTo(16,100);c.lineTo(30,100);c.moveTo(114,100);c.lineTo(128,100);c.stroke();
+  }
+  window.RiverArt={base,surface,printFace};
   window.RiverPrint = function printAtlas() {
     const sheet = document.createElement('canvas');
     sheet.width = sheet.height = 2048;
@@ -88,15 +101,7 @@
       const paper=face.canvas||surface(face);
       suits.forEach((s,row)=>ranks.forEach((r,col)=>{
         tile(row*13+col,col*156+6,row*222+6,144,210,()=>{
-          c.drawImage(paper,0,0);
-          c.fillStyle=row%2?face.red:face.black;
-          c.textAlign = 'center';
-          c.font = 'bold 83px Georgia, "Times New Roman", serif';
-          c.fillText(r, 72, 80, 121);
-          c.font = '96px "Segoe UI Symbol", "Apple Symbols", serif';
-          const metrics = c.measureText(s);
-          c.fillText(s, 72, 149 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
-          c.strokeStyle=face.trim;line(16,100,30,100);line(114,100,128,100);
+          printFace(c,paper,face,r,s,row%2);
         });
       }));
     }

@@ -43,6 +43,7 @@ function descriptor(root,kind,id) {
   if(kind==='back'&&color(colors.mid))item.mid=colors.mid;
   const vector=fileInfo(path.join(dir,'art.json'),65536);
   const image=fileInfo(path.join(dir,'art.png'),2097152);
+  item.hasArt=!!(vector||image);
   const hash=createHash('sha256').update(raw);
   for(const f of [vector,image])hash.update(f?f.size+':'+f.mtimeMs:'-');
   item.version=hash.digest('hex').slice(0,20);
@@ -90,11 +91,31 @@ async function artwork({item,dir,vector,image}) {
   return result;
 }
 
+// Rasterise only validated paths. The client adds its own gradients, borders
+// and ranks. Neither the original vector paths nor source PNG are published.
+async function thumbnail(desc){
+  const sharp=require('sharp');
+  const {kind,layers,png}=await artwork(desc);
+  const [width,height,view]=kind==='felt'?[512,244,'1024 488']:[108,158,'144 210'];
+  const base=png
+    ?sharp(Buffer.from(png,'base64'),{limitInputPixels:2048*2048}).resize(width,height,{fit:'fill'})
+    :sharp({create:{width,height,channels:4,background:'#00000000'}});
+  if(layers?.length){
+    const paths=layers.map(({d,fill,stroke,width})=>
+      `<path d="${d}" fill="${fill||'none'}" stroke="${stroke||'none'}" stroke-width="${width}"/>`).join('');
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${view}" preserveAspectRatio="none">${paths}</svg>`;
+    base.composite([{input:Buffer.from(svg)}]);
+  }
+  return base.webp({quality:88}).toBuffer();
+}
+
 class SkinShop {
   constructor(root,accounts,skinRoot=path.join(__dirname,'skins')){
     this.accounts=accounts;
     this.directory=path.join(root,'shop');
     this.skinRoot=skinRoot;
+    this.previews=new Map();
+    this.rendering=new Map();
     this.wallets=new Map(readRecords(this.directory).map(w=>[w.uid,w]));
   }
   wallet(uid){return this.wallets.get(uid)??empty(uid);}
@@ -153,6 +174,23 @@ class SkinShop {
     }
     await this.scanning;
     return {...this.state(uid),...this.list};
+  }
+  async preview(kind,id,version){
+    const desc=this.find(kind,id);
+    if(version!==desc.item.version)throw error(409,'皮肤已更新，请刷新商店');
+    if(!desc.item.hasArt)throw error(404,'此款仅使用基础配色');
+    const k=key(kind,id)+'/'+version;
+    if(this.previews.has(k))return this.previews.get(k);
+    if(this.rendering.has(k))return this.rendering.get(k);
+    if(this.rendering.size>=8)throw error(503,'预览繁忙，请稍后再试');
+    const job=thumbnail(desc).catch(()=>{throw invalid();}).then(image=>{
+      if(this.find(kind,id).item.version!==version)throw error(409,'皮肤已更新，请刷新商店');
+      if(this.previews.size>=24)this.previews.delete(this.previews.keys().next().value);
+      this.previews.set(k,image);
+      return image;
+    }).finally(()=>this.rendering.delete(k));
+    this.rendering.set(k,job);
+    return job;
   }
   async asset(uid,kind,id,version){
     if(!Object.hasOwn(this.wallet(uid).owned,key(kind,id)))throw error(403,'请先购买皮肤');

@@ -293,8 +293,37 @@ body.in-game {background:var(--bg);}
 #shopFan i:nth-child(1){transform:translateX(-13px) rotate(-20deg);}
 #shopFan i:nth-child(2){transform:rotate(-3deg);}
 #shopFan i:nth-child(3){transform:translateX(16px) rotate(16deg);}
-.shop-caption {text-align:center;text-shadow:0 2px 5px #0008;transform:translateY(4px);max-width:45%;overflow-wrap:anywhere;}
-.shop-caption small {font:12px Georgia,serif;color:#f2d392;letter-spacing:.18em;}
+.shop-caption {text-align:center;text-shadow:0 2px 5px #0008;transform:translateY(4px);max-width:45%;min-width:0;}
+.shop-caption strong,.try-product strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+#looksDialog #shopPreview {
+  display:flex;align-items:center;justify-content:center;gap:6px;margin:8px auto 0;
+  font-size:13px;min-height:34px;padding:0 13px;border:1px solid #dcb975a6;
+  border-radius:20px;background:#091e1cba;color:#ffe2a4;white-space:nowrap;
+}
+#looksDialog #shopPreview:hover {background:#3e3521;border-color:var(--gold);}
+#looksDialog.trying[open] {display:block;width:min(580px,calc(100% - 18px));}
+#looksDialog.trying :is(#shopGrid,#looksHint,#shopStage,#shopPages,.shop-tabs) {display:none;}
+.try-product,.try-compare {display:flex;align-items:center;justify-content:space-between;gap:9px;}
+.try-product {margin:9px 0 12px;}
+.try-product div {text-align:center;min-width:0;}
+.try-product strong {display:block;font-size:20px;font-weight:500;letter-spacing:.06em;}
+.try-product span {color:#f4cc80;font-size:13px;}
+#looksDialog .try-product button {
+  width:42px;height:42px;flex:none;border:1px solid #bb9a5d99;border-radius:50%;
+  color:#ffe1a8;font:32px/32px Georgia;background:#071d1b75;padding:0 0 5px;
+}
+#looksDialog .try-product button:hover {border-color:var(--gold);}
+.try-scene {
+  display:grid;place-items:center;aspect-ratio:960/660;width:100%;margin:auto;
+  max-width:min(100%,70dvh);border-radius:18px;background:radial-gradient(ellipse,#26433a,#0a1d19);
+  box-shadow:inset 0 0 24px #0006;padding:5px;
+}
+#tryTable {width:100%;height:auto;filter:drop-shadow(0 4px 3px #0006);}
+#tryMessage {font-size:14px;color:var(--gold);text-align:center;padding:10px;}
+.try-compare {background:#071e1b9c;border-radius:13px;padding:4px;gap:4px;margin-top:14px;}
+#looksDialog .try-compare button {flex:1;min-height:38px;border:1px solid transparent;border-radius:10px;background:none;font-size:14px;}
+#looksDialog .try-compare button[aria-pressed=true] {border-color:#b89957;color:#ffe4a5;background:#5846286b;}
+#looksDialog .try-compare button:disabled {opacity:.52;}
 .shop-caption strong {display:block;margin:5px 0 3px;font-size:18px;font-weight:500;}
 .shop-caption span {font-size:12px;color:#ffe2ac;}
 .shop-tabs {margin:12px 0 9px;background:#091f1c88;padding:4px;border-radius:11px;}
@@ -323,7 +352,11 @@ body.in-game {background:var(--bg);}
   #looksHint {font-size:11px;}
 }
 @media(max-height:690px){
-  .shop-stage {height:86px;}
+  .shop-stage {height:91px;}
+  .shop-caption {transform:none;}
+  .shop-caption strong {margin:0;font-size:15px;}
+  #looksDialog #shopPreview {min-height:30px;margin-top:3px;padding:0 9px;font-size:12px;}
+  .try-product,.try-compare {margin:7px 0;}
   #shopFan {top:1px;transform:scale(.73);}
   #shopGrid button {grid-template-rows:45px auto auto;padding:5px 2px;}
   #shopGrid .skin-sample:not(.felt){width:30px;}
@@ -332,6 +365,11 @@ body.in-game {background:var(--bg);}
 @media(max-height:460px) and (orientation:landscape){
   #looksDialog {width:min(710px,calc(100% - 18px));padding:10px 14px;}
   #looksDialog[open] {display:grid;grid-template-columns:34% 1fr;gap:4px 16px;}
+  #looksDialog.trying[open] {display:grid;width:min(700px,calc(100% - 18px));grid-template-columns:minmax(0,1.3fr) minmax(225px,1fr);grid-template-rows:auto auto auto 1fr auto;gap:4px 12px;}
+  #looksDialog.trying #tryOn {display:contents;}
+  .try-scene {grid-row:2 / 6;grid-column:1;max-width: min(100%,calc(145dvh - 124px));}
+  .try-product,.try-compare,#looksDialog.trying #shopStatus {grid-column:2;grid-row:auto;margin:1px 0;}
+  #looksDialog.trying .looks-actions {grid-column:2;grid-row:5;}
   .looks-heading {grid-column:1 / -1;}
   .shop-stage {grid-row:2 / 4;grid-column:1;flex-direction:column;height:auto;}
   #looksHint {grid-row:4;grid-column:1;margin:0;}

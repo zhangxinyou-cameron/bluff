@@ -119,7 +119,12 @@
   <p id="looksHint">联赛房间结算时，净赚每满 25 BB 获 1 枚。普通房间不发币。</p>
   <div class="shop-stage" id="shopStage">
     <div id="shopFan" aria-hidden="true"></div>
-    <div class="shop-caption"><small>THE RIVER</small><strong id="shopTitle"></strong><span id="shopSubtitle"></span></div>
+    <div class="shop-caption">
+      <strong id="shopTitle"></strong><span id="shopSubtitle"></span>
+      <button type="button" id="shopPreview" aria-controls="tryOn" disabled>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.4"/></svg>上桌预览
+      </button>
+    </div>
   </div>
   <div class="shop-tabs" aria-label="皮肤分类">
     <button data-category="back">牌背</button><button data-category="felt">牌桌</button><button data-category="face">牌面</button>
@@ -127,6 +132,21 @@
   </div>
   <div id="shopGrid"></div>
   <div id="shopPages" hidden><button id="shopPrev">上一页</button><span id="shopPage"></span><button id="shopNext">下一页</button></div>
+  <section id="tryOn" aria-label="上桌预览" hidden>
+    <div class="try-product">
+      <button id="tryPrev" aria-label="预览上一款">‹</button>
+      <div aria-live="polite"><strong id="tryName"></strong><span id="tryPrice"></span></div>
+      <button id="tryNext" aria-label="预览下一款">›</button>
+    </div>
+    <div class="try-scene">
+      <canvas id="tryTable" width="960" height="660" role="img" aria-label="示例牌桌、牌背和牌面"></canvas>
+      <div id="tryMessage" role="status" hidden></div>
+    </div>
+    <div class="try-compare">
+      <button id="trySample" aria-pressed="true">试装效果</button>
+      <button id="tryOriginal" aria-pressed="false">当前装备</button>
+    </div>
+  </section>
   <div id="shopStatus" role="status"></div>
   <div class="looks-actions">
     <button id="looksReset">恢复默认</button><button id="shopAction" disabled>已装备</button>

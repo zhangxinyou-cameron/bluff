@@ -1,5 +1,5 @@
-/* The server owns inventory and selections. Only equipped art is fetched.
-   Thumbnails are lightweight palette samples from the shop manifest. */
+/* The list uses manifest samples, trials request downscaled overlays,
+   and only equipped items fetch full art. The server owns inventory. */
 (function(){
   'use strict';
   const el=id=>document.getElementById(id);
@@ -72,7 +72,10 @@
   }
   function useProfile(next){
     if(uid===next)return;
+    if(dialog.open)dialog.close();
+    clearTrial();
     uid=next;session++;revision++;items=[];focus=null;
+    state={balance:0,owned:[],equipped:{}};
     Object.assign(current,base);paint();
     const boot=window.RiverBoot;
     if(next&&boot?.identity?.profile?.uid===next&&boot.shop){
@@ -111,6 +114,96 @@
     el('shopTitle').textContent=focus.name;
     el('shopSubtitle').textContent=active(focus)?'当前装备':owned(focus)?'已拥有 · 可装备':focus.price+' 枚联赛币';
   }
+  const panel=el('tryOn'),canvas=el('tryTable'),notice=el('tryMessage');
+  const trigger=el('shopPreview'),original=el('tryOriginal'),sampleButton=el('trySample');
+  const categories={back:'牌背',felt:'牌桌',face:'牌面'};
+  let trial=null;
+  function clearTrial(){
+    if(!trial)return;
+    clearTimeout(trial.timer);
+    trial.image?.removeAttribute('src');
+    trial=null;
+    panel.hidden=true;
+    dialog.classList.remove('trying');
+    el('looksTitle').textContent='外观商店';
+    canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+  }
+  function presentTrial(){
+    const {item,compare,message}=trial;
+    const shown=compare?current[kind]:item;
+    el('tryName').textContent=compare?current[kind].name:focus.name;
+    el('tryPrice').textContent=compare?'当前装备':el('shopSubtitle').textContent;
+    original.disabled=active(focus)||busy;
+    sampleButton.disabled=busy;
+    sampleButton.setAttribute('aria-pressed',!compare);
+    original.setAttribute('aria-pressed',compare);
+    el('tryPrev').disabled=el('tryNext').disabled=busy||all().length<2;
+    canvas.hidden=!shown;
+    notice.hidden=!!shown;
+    notice.textContent=message;
+    if(shown&&trial.drawn!==shown){
+      window.RiverArt.drawPreview(canvas,{...current,[kind]:shown},kind);
+      canvas.setAttribute('aria-label',shown.name+' · '+categories[kind]+'与其他已装备外观的搭配示例');
+      trial.drawn=shown;
+    }
+    if(!shown||compare||busy)action.disabled=true;
+    if(!confirming&&!busy){
+      if(compare)action.textContent='正在对比';
+      if(!shown)action.textContent=trial.image?'等待预览':'预览不可用';
+      if(!shown||compare||owned(focus)||state.balance>=focus.price){
+        status.textContent=compare?'当前使用的'+categories[kind]+' · '+current[kind].name:'示例牌局 · 试装不扣币，不改变装备';
+      }
+    }
+  }
+  function tryOn(item){
+    clearTrial();
+    confirming=false;
+    focus=item;page=Math.floor(all().indexOf(item)/count);
+    const show=trial={message:'正在加载预览…',compare:false};
+    panel.hidden=false;dialog.classList.add('trying');
+    el('looksTitle').textContent=categories[kind]+'预览';
+    if(active(item))show.item=current[kind];
+    else if(!item.hasArt)show.item=item;
+    else{
+      const img=show.image=new Image();
+      const failed=()=>{
+        if(show!==trial||!show.image)return;
+        clearTimeout(show.timer);
+        show.image=null;
+        img.removeAttribute('src');
+        show.message='预览加载失败，请返回商店刷新后重试';
+        render();
+      };
+      img.onerror=failed;
+      img.onload=()=>{
+        if(show!==trial||!show.image)return;
+        clearTimeout(show.timer);
+        show.item={...item,canvas:surface({...item,image:img})};
+        show.image=null;
+        render();
+      };
+      show.timer=setTimeout(failed,10000);
+      img.src='/api/skin-preview?'+new URLSearchParams({kind,id:item.id,version:item.version});
+    }
+    render();dialog.scrollTop=0;
+  }
+  function leaveTrial(){
+    clearTrial();confirming=false;render();
+    trigger.focus({preventScroll:true});
+  }
+  trigger.onclick=()=>{tryOn(focus);sampleButton.focus({preventScroll:true});};
+  for(const [button,compare] of [[sampleButton,false],[original,true]])button.onclick=()=>{
+    if(!trial||busy)return;
+    confirming=false;trial.compare=compare;render();
+  };
+  for(const [id,step] of [['tryPrev',-1],['tryNext',1]])el(id).onclick=()=>{
+    if(!trial||busy)return;
+    const list=all();
+    tryOn(list[(list.indexOf(focus)+step+list.length)%list.length]);
+  };
+  dialog.addEventListener('cancel',event=>{
+    if(trial&&!busy){event.preventDefault();leaveTrial();}
+  });
   function render(message=''){
     const list=all();
     page=Math.min(page,Math.floor((list.length-1)/count));
@@ -134,12 +227,14 @@
     preview();
     const missing=!owned(focus)&&state.balance<focus.price;
     action.disabled=busy||active(focus)||missing||!uid;
+    trigger.disabled=busy||!uid;
     reset.disabled=busy||!uid;
-    reset.textContent=confirming?'取消':'恢复默认';
+    reset.textContent=confirming?'取消':trial?'返回商店':'恢复默认';
     action.textContent=busy?'处理中…':active(focus)?'已装备':owned(focus)?'立即装备':missing?'联赛币不足':
       confirming?'确认花费 '+focus.price+' 枚':'购买并装备';
     status.textContent=message||(confirming?'购买「'+focus.name+'」后剩余 '+(state.balance-focus.price)+' 枚联赛币':
       missing?'还差 '+(focus.price-state.balance)+' 枚联赛币':'仅自己可见 · 按账号保存');
+    if(trial){presentTrial();if(message)status.textContent=message;}
   }
   function switchTo(category){
     if(busy)return;
@@ -178,6 +273,7 @@
       const {id,version,price}=focus;
       const data=await request('/api/shop',{action:type,kind,id,version,price});
       if(ticket!==session)return;
+      clearTrial();
       state=data;balance(state.balance);
       await equip(selected());
       message=type==='buy'?'购买成功，已装备「'+focus.name+'」':type==='reset'?'已恢复默认外观':'已装备「'+focus.name+'」';
@@ -189,7 +285,11 @@
     else if(confirming)change('buy');
     else{confirming=true;render();}
   };
-  reset.onclick=()=>{if(confirming){confirming=false;render();}else change('reset');};
+  reset.onclick=()=>{
+    if(confirming){confirming=false;render();}
+    else if(trial)leaveTrial();
+    else change('reset');
+  };
   el('shopRefresh').onclick=()=>refresh(true);
   for(const tab of dialog.querySelectorAll('[data-category]'))tab.onclick=()=>switchTo(tab.dataset.category);
   for(const [key,step] of [['shopPrev',-1],['shopNext',1]])el(key).onclick=()=>{
@@ -199,7 +299,7 @@
     dialog.showModal();dialog.scrollTop=0;
     refresh();
   };
-  dialog.addEventListener('close',()=>{confirming=false;});
+  dialog.addEventListener('close',()=>{confirming=false;clearTrial();});
   window.RiverLooks={current,useProfile,balance};
   useProfile(window.RiverBoot?.identity?.profile?.uid||null);
 })();
