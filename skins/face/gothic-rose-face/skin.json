@@ -1,0 +1,11 @@
+{
+  "name": "玫瑰笺",
+  "price": 2,
+  "colors": {
+    "top": "#F2E8D0",
+    "bottom": "#DDCDAB",
+    "trim": "#A8862E",
+    "black": "#1C0D0B",
+    "red": "#8C1F26"
+  }
+}

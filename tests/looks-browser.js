@@ -63,7 +63,14 @@ async function main(){
     const shop=()=>host.locator('.home-identity [data-looks]').click();
     const selected=()=>host.evaluate(()=>Object.fromEntries(Object.entries(RiverLooks.current).map(([key,v])=>[key,v.id])));
     const tab=k=>host.locator('[data-category="'+k+'"]').click();
-    const select=id=>host.locator('[data-skin="'+id+'"]').click();
+    async function select(id) {
+      const item=host.locator('[data-skin="'+id+'"]');
+      if(!await item.count()){
+        while(await host.locator('#shopPrev:enabled').count())await host.locator('#shopPrev').click();
+        while(!await item.count()&&await host.locator('#shopNext:enabled').count())await host.locator('#shopNext').click();
+      }
+      await item.click();
+    }
     const button=host.locator('#shopAction');
     const idle=()=>host.waitForFunction(()=>!document.getElementById('looksReset').disabled);
     const buy=async id=>{
@@ -167,9 +174,9 @@ async function main(){
     await tab('felt');await buy('ocean');
     await tab('face');await buy('night');
     await tab('chip');
-    const designs=await host.locator('#shopGrid [data-skin]').evaluateAll(nodes=>nodes.map(n=>n.dataset.skin));
+    const designs=['classic',...(await api('/api/shop')).items.filter(item=>item.kind==='chip').map(item=>item.id)];
     const signatures=new Set();
-    assert.equal(designs.length,6);
+    assert.ok(designs.length>6,'the expanded chip catalog should have multiple pages');
     await host.setViewportSize({width:390,height:844});
     for(const id of designs){
       await select(id);
@@ -187,7 +194,7 @@ async function main(){
       await capture(host,'chip-'+id);
       await leavePreview();
     }
-    assert.equal(signatures.size,6);
+    assert.equal(signatures.size,designs.length);
     assert.equal(requests.length,3);
     assert.equal((await selected()).chip,'classic');
     assert.equal((await api('/api/shop')).balance,4);
@@ -272,20 +279,18 @@ async function main(){
     // Install a real skill example into a running server, then equip it.
     const skill=await fs.readFile(path.join(__dirname,'../skills/bluff-skins/SKILL.md'),'utf8');
     const examples=skill.replaceAll('\r','').split('```json\n').slice(1).map(s=>s.split('\n```')[0]);
-    const dir=path.join(drops,'back','tidal-star');
+    const dir=path.join(drops,'back','fixture-tidal-star');
     await fs.mkdir(dir);
     await fs.writeFile(path.join(dir,'skin.json'),examples[0]);
     await fs.writeFile(path.join(dir,'art.json'),examples[3]);
     await tab('back');
     await host.locator('#shopRefresh').click();await idle();
-    await host.locator('#shopNext').click();
-    if(!await host.locator('[data-skin="tidal-star"]').count())await host.locator('#shopPrev').click();
     const before=requests.length;
-    await select('tidal-star');await openPreview();await leavePreview();
+    await select('fixture-tidal-star');await openPreview();await leavePreview();
     assert.equal(requests.length,before);
-    await buy('tidal-star');
+    await buy('fixture-tidal-star');
     assert.equal(requests.length,before+1);
-    assert.equal((await selected()).back,'tidal-star');
+    assert.equal((await selected()).back,'fixture-tidal-star');
     assert.equal((await api('/api/shop')).balance,0);
     await close();await capture(host,'skill-example');
     assert.deepEqual(errors,[]);

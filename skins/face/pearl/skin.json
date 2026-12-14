@@ -1,0 +1,11 @@
+{
+  "name": "贝母",
+  "price": 2,
+  "colors": {
+    "top": "#FFFDF0",
+    "bottom": "#E9F1EE",
+    "trim": "#9C7843",
+    "black": "#102F3F",
+    "red": "#BC223B"
+  }
+}

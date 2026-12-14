@@ -1,0 +1,11 @@
+{
+  "name": "蛛网纸笺",
+  "price": 2,
+  "colors": {
+    "top": "#1A0C10",
+    "bottom": "#0B0608",
+    "trim": "#C8CCD2",
+    "black": "#E4E8EC",
+    "red": "#E85050"
+  }
+}

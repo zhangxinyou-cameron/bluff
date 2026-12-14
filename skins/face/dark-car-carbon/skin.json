@@ -1,0 +1,11 @@
+{
+  "name": "碳纤维纸",
+  "price": 2,
+  "colors": {
+    "top": "#17181D",
+    "bottom": "#0A0B0E",
+    "trim": "#B89B5E",
+    "black": "#D6DAE0",
+    "red": "#D2564A"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "动漫图纸",
+  "price": 2,
+  "colors": {
+    "top": "#0E101A",
+    "bottom": "#05060A",
+    "trim": "#2DD4BF",
+    "black": "#C9F2F0",
+    "red": "#FF4D9D"
+  }
+}

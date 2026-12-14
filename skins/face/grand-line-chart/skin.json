@@ -1,0 +1,11 @@
+{
+  "name": "航海图卷",
+  "price": 2,
+  "colors": {
+    "top": "#F4ECD8",
+    "bottom": "#E2D3B3",
+    "trim": "#A8843C",
+    "black": "#14202B",
+    "red": "#9E2B25"
+  }
+}
