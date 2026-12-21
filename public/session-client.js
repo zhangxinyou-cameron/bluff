@@ -99,7 +99,7 @@
     if(type==='action'||type==='raise')actionPending=true;
     raw(payload);paint(true);return true;
   }
-  function addEvents(items=[],live=false){
+  function addEvents(items=[],live=false,serverTime){
     // eventId tracks live delivery only. Do not splice two windows across a long reconnect gap.
     if(items.length&&items[0].id>eventId+1)historyViews=newHistory();
     for(const event of items){
@@ -107,7 +107,7 @@
       eventId=event.id;
       historyViews.all.items.push(event);
       historyViews[['chat','phrase'].includes(event.kind)?'chat':'game'].items.push(event);
-      if(live&&(event.kind==='phrase'||event.kind==='gift'))window.RiverTable?.event(event);
+      if(live&&(event.kind==='phrase'||event.kind==='gift'))window.RiverTable?.event(event,serverTime);
     }
     for(const view of Object.values(historyViews)){
       if(!view.loading&&view.items.length>view.limit)view.items.splice(0,view.items.length-view.limit);
@@ -284,7 +284,7 @@
     settings=data.settings;maxPlayers=data.maxPlayers;aiSlots=data.aiSlots;seats=data.seats;lobbyLeague=data.league||null;
     g=isHost?data.game:null;clientGameState=data.game;
     window.RiverTable?.update(data,identity?.profile?.uid);
-    addEvents(data.events,wasConnected);
+    addEvents(data.events,wasConnected,data.serverTime);
     if(pending&&((pending.acknowledged&&(data.commandSeq||0)>=pending.commandSeq)||Date.now()-pending.at>6000)){
       const received=(data.commandSeq||0)>=pending.commandSeq;
       pending=null;bankPending=false;actionPending=false;

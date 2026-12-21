@@ -4,7 +4,7 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
   const password='social-ui-test-only';access.configure(await passwordRecord(password));roomManager.configureTimings({deal:300,action:120,street:150,runout:200});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}/`,directory=path.join(__dirname,'screenshots');await fs.mkdir(directory,{recursive:true});
   const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}),errors=[],checks=[];
-  async function open(code,id){const context=await browser.newContext({viewport:id?{width:390,height:844}:{width:1280,height:800}});await context.addInitScript(id=>{localStorage.setItem('river_audio',JSON.stringify({music:false,sfx:false}));localStorage.setItem('starstone_name',['河岸','小红','阿明'][id]);},id);
+  async function open(code,id){const context=await browser.newContext({viewport:id?{width:390,height:844}:{width:1280,height:800}});await context.addInitScript(id=>{localStorage.setItem('river_audio',JSON.stringify({music:false,sfx:false}));localStorage.setItem('starstone_name',['河岸','小红','阿明'][id]);if(id===1){const systemNow=Date.now;Date.now=()=>systemNow()+60_000;}},id);
     const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base+(code?'#room='+code:''));await page.getByLabel('访问密码').fill(password);await page.getByRole('button',{name:'验证并进入'}).click();
     if(code){await page.waitForFunction(()=>mySeatId>0);await page.locator('#readyBtn').click();await page.waitForFunction(()=>!RiverSession.getDiagnostics().pending);}else{await page.locator('#createBtn').click();await page.locator('#waitTip').filter({hasText:'房间已创建'}).waitFor();await page.locator('#minPlayersSel').selectOption('1');await page.waitForFunction(()=>!RiverSession.getDiagnostics().pending);}return page;
   }
@@ -52,11 +52,28 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
     await kindness.locator('svg').waitFor();
     await kindness.click();
     await other.locator('#socialDialog').waitFor({state:'hidden'});
-    await guest.locator('.gift-flight.gift-kindness svg').waitFor();
     await other.locator('#tableFeedback').filter({hasText:'已向 小红 送出善意'}).waitFor();
     const delivered=roomManager.games.get(code).history.find(event=>event.giftId==='kindness');
     assert.deepEqual([delivered.from,delivered.to],[2,1]);
-    checks.push('heart sends only to the selected seat and gives immediate delivery feedback');
+    await guest.waitForFunction(id=>RiverSession.getDiagnostics().eventId>=id,delivered.id);
+    await guest.locator('.table.is-3d').waitFor();
+    const heart=guest.locator('.gift-flight.gift-kindness');
+    await heart.locator('svg').waitFor({timeout:5000});
+    const motion=await heart.evaluate(el=>{
+      const animation=el.getAnimations()[0];
+      const keyframes=animation?.effect?.getKeyframes();
+      return {
+        name:getComputedStyle(el).animationName,
+        distance:Math.hypot(parseFloat(el.style.getPropertyValue('--gift-x')),parseFloat(el.style.getPropertyValue('--gift-y'))),
+        moves:!!keyframes&&keyframes[0].transform!==keyframes.at(-1).transform
+      };
+    });
+    assert.equal(motion.name,'gift-throw');
+    assert.ok(motion.distance>20&&motion.moves);
+    checks.push('a live heart animation reaches the selected mobile seat even with a one-minute device clock offset');
+    await guest.locator('#salonView').click();
+    await guest.locator('#salonView').click();
+    await guest.locator('.table.salon-table:not(.is-3d)').waitFor();
     await host.locator('.player-card[data-seat="1"]').click();
     const pressure=host.getByRole('button',{name:/压力/});
     const pressureIcon=pressure.locator('.gift-art svg');
@@ -70,7 +87,7 @@ const{server,wss,access,roomManager}=require('../server');const{passwordRecord}=
     await host.locator('#tableFeedback').filter({hasText:'已向 小红 施加压力'}).waitFor();
     const pressureEvent=roomManager.games.get(code).history.find(event=>event.giftId==='pressure');
     assert.deepEqual([pressureEvent.from,pressureEvent.to],[0,1]);
-    checks.push('the pressure menu and animation use the same thumbs-down illustration');
+    checks.push('the 2D pressure animation uses the same thumbs-down illustration as the menu');
     await guest.locator('#tableSocialBtn').click();
     for(const [width,height]of[[390,844],[320,568],[844,390],[1280,800]]){
       await guest.setViewportSize({width,height});await fitDialog(guest);

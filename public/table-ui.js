@@ -211,9 +211,17 @@
   function showBubble(item){
     const card=document.querySelector(`.player-card[data-seat="${item.seatId}"]`);if(card&&!card.querySelector('.speech-bubble')){const bubble=document.createElement('span');bubble.className='speech-bubble';bubble.textContent=item.text;card.append(bubble);}
   }
-  function event(item){if(Date.now()-item.time<=5000)requestAnimationFrame(()=>showEvent(item));}
+  function event(item,serverTime){
+    // Event timestamps and snapshot time both come from the server.
+    const age=Math.max(0,serverTime-item.time);
+    if(!(age<=5000)||document.hidden)return;
+    const deadline=performance.now()+5000-age;
+    requestAnimationFrame(()=>{
+      if(performance.now()<=deadline)showEvent(item);
+    });
+  }
   function showEvent(item){
-    if(Date.now()-item.time>5000||document.hidden||!playing)return;
+    if(document.hidden||!playing)return;
     if(item.kind==='phrase'){
       const phrase=data?.packs?.phrases.find(p=>p.id===item.phraseId);if(phrase?.audio)window.RiverAudio?.playPack(phrase.audio);
       bubbles.set(item.seatId,item);showBubble(item);setTimeout(()=>{if(bubbles.get(item.seatId)===item){bubbles.delete(item.seatId);document.querySelector(`.player-card[data-seat="${item.seatId}"] .speech-bubble`)?.remove();}},4500);
