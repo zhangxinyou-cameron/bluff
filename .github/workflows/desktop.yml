@@ -28,20 +28,28 @@ jobs:
         run: |
           npm test > tests.log 2>&1 || {
             tail -80 tests.log
-            tail -45 tests.log | while IFS= read -r line; do echo "::error::${line//%/%25}"; done
+            echo "::error::$(tail -40 tests.log | tr '\n' ' ')"
             exit 1
           }
           tail -10 tests.log
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          python tools/package-desktop.py windows
+          function Invoke-CheckedStep([scriptblock]$Step) {
+            $lines = & $Step 2>&1
+            $exit = $LASTEXITCODE
+            $lines | Write-Host
+            if ($exit) {
+              Write-Host ("::error::" + (($lines | Select-Object -Last 30) -join " "))
+              exit 1
+            }
+          }
+          Invoke-CheckedStep { python tools/package-desktop.py windows }
           if ($LASTEXITCODE) { exit 1 }
           Expand-Archive dist/Bluff-Windows-x64.zip -DestinationPath unpack
           $env:BLUFF_PACKAGE="$pwd/unpack/Bluff"
-          node --test tests/desktop.test.js
-          if ($LASTEXITCODE) { exit 1 }
-          node tests/desktop-browser.js
+          Invoke-CheckedStep { node --test tests/desktop.test.js }
+          Invoke-CheckedStep { node tests/desktop-browser.js }
       - if: always() && !cancelled() && runner.os == 'Linux'
         run: |
           trap 'tail -20 "$RUNNER_TEMP/build.log" | while IFS= read -r line; do echo "::error::${line//%/%25}"; done' ERR
