@@ -15,15 +15,23 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: '24.18.0'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: npm ci --ignore-scripts
-      - run: npm test
+      - name: Test game and server
+        shell: bash
+        run: |
+          npm test > tests.log 2>&1 || {
+            tail -80 tests.log
+            tail -45 tests.log | while IFS= read -r line; do echo "::error::${line//%/%25}"; done
+            exit 1
+          }
+          tail -10 tests.log
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -34,8 +42,10 @@ jobs:
           node --test tests/desktop.test.js
           if ($LASTEXITCODE) { exit 1 }
           node tests/desktop-browser.js
-      - if: runner.os == 'Linux'
+      - if: always() && !cancelled() && runner.os == 'Linux'
         run: |
+          trap 'tail -20 "$RUNNER_TEMP/build.log" | while IFS= read -r line; do echo "::error::${line//%/%25}"; done' ERR
+          exec > >(tee "$RUNNER_TEMP/build.log") 2>&1
           python tools/package-desktop.py ubuntu
           sudo apt-get install -y ./dist/Bluff-Ubuntu-amd64.deb
           export CHROME_PATH="$(command -v google-chrome)"
