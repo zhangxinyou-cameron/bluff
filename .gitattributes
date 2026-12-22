@@ -5,5 +5,6 @@
 *.css text eol=lf
 *.md text eol=lf
 *.py text eol=lf
+desktop/Bluff text eol=lf
 *.bat text eol=crlf
 *.wav binary

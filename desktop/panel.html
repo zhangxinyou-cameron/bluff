@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>THE RIVER · 开服控制台</title><link rel="icon" href="/icon.png"><link rel="stylesheet" href="/panel.css">
+<script src="/panel.js" defer></script></head>
+<body><main>
+<header><img src="/icon.png" width="54" height="54" alt=""><div><strong>THE RIVER</strong><small>私人牌桌 · 服务器控制台</small></div><span id="status">正在连接</span></header>
+<section id="setup" hidden>
+<p class="eyebrow">01　 /　 TABLE SETUP</p><h1>开启一场牌局</h1>
+<form id="start">
+<label for="password">本次访问密码</label>
+<div class="pass"><input type="password" id="password" placeholder="8–128 个字符，停服后失效" minlength="8" maxlength="128" required autocomplete="new-password"><button type="button" id="show">显示</button></div>
+<label class="row">启用联赛<input id="leagues" type="checkbox"></label>
+<label class="row">允许公网邀请<input id="public" type="checkbox"></label>
+<label class="row">启动后打开游戏页面<input id="auto" type="checkbox"></label>
+<details><summary>高级设置</summary>
+<label class="row">优先端口 · 被占用时自动切换<input id="port" type="number" min="1024" max="65535" required></label>
+<label class="row">仅限本机访问<input id="local" type="checkbox"></label></details>
+<button class="gold">♠　启动服务器</button></form>
+</section>
+<section id="live" hidden>
+<div class="stats"><div>在线连接<b id="players"></b></div><div>游戏房间<b id="rooms"></b></div><div>本次运行<b id="uptime"></b></div></div>
+<div class="invite"><img id="qr" width="132" height="132" hidden alt="扫码加入游戏">
+<div><p class="eyebrow">INVITATION　/　邀请玩家</p><h2 id="network"></h2><p id="url"></p>
+<div class="buttons"><button id="copy">复制公网地址</button><button id="invite">复制邀请信息</button></div></div></div>
+<div class="row">本机地址<a id="game" target="_blank" rel="noreferrer"></a></div>
+<div id="lan"></div>
+<div class="buttons"><button id="reconnect">重连公网隧道</button><button id="stop" class="danger">停止服务器</button></div>
+<a class="gold" id="play" target="_blank" rel="noreferrer">♠　进入游戏</a>
+</section>
+<output role="status" id="notice"></output>
+<nav><button data-panel="data">数据管理</button><button data-panel="logs">运行日志</button><button id="shortcuts">创建快捷方式</button></nav>
+<section id="data" hidden>
+<h2>本地数据与备份</h2><p id="home"></p>
+<div class="buttons"><button id="folder">打开数据目录</button><button id="backup">导出备份</button></div>
+<p>导出包含账号、联赛、商城、收藏和自定义皮肤。请妥善保管整个备份文件夹。</p>
+<fieldset id="restoreBox"><label for="list">停服后恢复或迁移</label>
+<select id="list"><option value="">手动输入路径</option></select>
+<input id="source" placeholder="旧版 data 或完整备份文件夹的绝对路径">
+<button id="restore" class="danger">导入并替换当前数据</button></fieldset>
+</section>
+<section id="logs" hidden><h2>运行日志</h2><pre id="lines"></pre></section>
+<footer><span id="version"></span><a href="https://github.com/zhangxinyou-cameron/bluff/releases" target="_blank" rel="noreferrer">查看新版</a><button id="quit">退出管理程序</button></footer>
+<small>关闭网页不会停服。再次双击启动器可返回控制台。</small>
+</main></body></html>

@@ -367,7 +367,7 @@ function configureIdentity(root, enableLeagues=true, skinRoot) {
   return {accounts,stats,leagues,collections,shop:stats.shop};
 }
 
-async function startServer(port = PORT) {
+async function startServer(port = PORT, dataRoot = path.join(__dirname, 'data'), skinRoot) {
   const localOnly = process.argv.includes('--local');
   try {
     const listening = once(server, 'listening');
@@ -382,12 +382,11 @@ async function startServer(port = PORT) {
 
   try {
     const password = await promptStartupPassword();
-    const dataRoot = path.join(__dirname, 'data');
     const configDir = path.join(dataRoot, 'settings');
     const selected = process.argv.find(arg => /^--leagues=(on|off)$/.test(arg));
     const enableLeagues = selected ? selected.endsWith('=on') : (readRecords(configDir)[0]?.leagues ?? true);
     if (selected) writeRecord(configDir, 'server', { leagues: enableLeagues });
-    configureIdentity(dataRoot, enableLeagues);
+    configureIdentity(dataRoot, enableLeagues, skinRoot);
     access.configure(password);
     console.log('  联赛插件：' + (enableLeagues ? '已开启' : '已关闭'));
   } catch (error) {
@@ -427,4 +426,4 @@ if (require.main === module) startServer().catch(error => {
   console.error('服务器未启动：' + error.message);
   process.exitCode = 1;
 });
-module.exports = { server, wss, access, roomManager, rooms, configureIdentity, startServer };
+module.exports = { server, wss, access, roomManager, rooms, configureIdentity, getLocalIPs, startServer };

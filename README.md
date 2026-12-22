@@ -4,6 +4,15 @@
 
 代码同步维护于 [Gitee](https://gitee.com/zhang-xinyou/bluff) 和 [GitHub](https://github.com/zhangxinyou-cameron/bluff)。
 
+## 桌面发行版 1.1.0
+
+从 [GitHub Releases](https://github.com/zhangxinyou-cameron/bluff/releases) 选择系统对应的发行包。Windows x64 完整解压后双击 Bluff.exe，Ubuntu amd64 安装 deb 后在应用列表打开 THE RIVER，或解压 tar.gz 运行 Bluff。源码压缩包不含运行时。桌面版使用本机浏览器，无需安装 Node.js。
+
+**旧用户首次使用请先停服**，在控制台「数据管理」输入旧版 data 文件夹的绝对路径并导入，再启动游戏。导入是复制并替换，原目录保留。后续升级使用相同系统用户可直接沿用独立数据。控制台链接仅供本机管理，请只分享游戏邀请链接。详见 [桌面版说明](desktop/README.txt)。
+
+开发时可用 npm ci 后执行 npm run desktop。本地构建使用 Python 3.12、Node 24、npm 11、Git、curl 和 Windows 自带的 .NET Framework C# 编译器。在 Windows 运行 `python tools/package-desktop.py all`，在 Linux 使用 `python3 tools/package-desktop.py ubuntu`。发行文件位于 dist。GitHub Actions 在 main 构建测试，在 v 开头的版本标签通过测试后发布。
+
+
 ## 牌桌与旧版升级
 
 - 继续从原项目目录运行 `start.bat`，默认端口为 3000。保留同目录的 `data/`，原账号、联赛、比赛、收藏、队旗和联赛设置直接沿用。停服更新前建议在项目外备份整份 `data/`。无需导入独立预览版的数据或重新注册。

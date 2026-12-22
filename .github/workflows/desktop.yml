@@ -1,0 +1,68 @@
+name: Desktop packages
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python tools/package-desktop.py windows
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive dist/Bluff-Windows-x64.zip -DestinationPath unpack
+          $env:BLUFF_PACKAGE="$pwd/unpack/Bluff"
+          node --test tests/desktop.test.js
+          if ($LASTEXITCODE) { exit 1 }
+          node tests/desktop-browser.js
+      - if: runner.os == 'Linux'
+        run: |
+          python tools/package-desktop.py ubuntu
+          sudo apt-get install -y ./dist/Bluff-Ubuntu-amd64.deb
+          export CHROME_PATH="$(command -v google-chrome)"
+          export BLUFF_PACKAGE=/opt/bluff
+          node --test tests/desktop.test.js
+          node tests/desktop-browser.js
+          tar -xzf dist/Bluff-Ubuntu-amd64.tar.gz
+          BLUFF_PACKAGE="$PWD/Bluff" node --test tests/desktop.test.js
+      - if: matrix.os != 'ubuntu-24.04'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bluff-${{ runner.os }}
+          path: dist/Bluff-*
+          if-no-files-found: error
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bluff-*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum Bluff-* > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes Bluff-* SHA256SUMS.txt

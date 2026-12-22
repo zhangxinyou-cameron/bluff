@@ -1,0 +1,8 @@
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+<defs><linearGradient id="gold" x2="0.7" y2="1"><stop stop-color="#ad793a"/><stop offset=".45" stop-color="#fff0bc"/><stop offset="1" stop-color="#b68645"/></linearGradient>
+<radialGradient id="green" cx=".33" cy=".18" r=".85"><stop stop-color="#2b6954"/><stop offset="1" stop-color="#061e1b"/></radialGradient></defs>
+<circle cx="128" cy="128" r="125" fill="url(#green)" stroke="#c49955" stroke-width="4"/>
+<g fill="none" stroke="url(#gold)"><circle cx="128" cy="128" r="112" stroke-width="14" stroke-dasharray="40 48" transform="rotate(-10 128 128)"/>
+<circle cx="128" cy="128" r="98" stroke-width="3"/><circle cx="128" cy="128" r="91"/></g>
+<path fill="url(#gold)" d="M128 52 C111 84 62 104 64 138 C66 170 102 181 122 153 Q120 180 99 194 H157 Q136 180 134 153 C154 181 190 170 192 138 C194 104 145 84 128 52"/>
+<path fill="#10342a" d="M128 99 145 124 128 149 111 124Z"/></svg>

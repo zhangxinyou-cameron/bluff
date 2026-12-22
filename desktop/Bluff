@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$(readlink -f "$0")")"
+unset NODE_OPTIONS NODE_PATH
+case "${1:-}" in
+  --cli) shift; exec ./node desktop/main.js --cli "$@" ;;
+  *) exec ./node desktop/main.js "$@" ;;
+esac

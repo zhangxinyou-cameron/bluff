@@ -1,4 +1,5 @@
 # Runtime tools and installed dependencies stay on this machine.
+/dist/
 /node.exe
 /cloudflared.exe
 /node_modules/

@@ -121,6 +121,7 @@ class SkinShop {
     this.rendering=new Map();
     this.wallets=new Map(readRecords(this.directory).map(w=>[w.uid,w]));
   }
+  get roots(){return Array.isArray(this.skinRoot)?this.skinRoot:[this.skinRoot];}
   wallet(uid){return this.wallets.get(uid)??empty(uid);}
   commit(w){
     if(!Number.isSafeInteger(w.balance))throw invalid();
@@ -146,8 +147,10 @@ class SkinShop {
     return {earned:w.rewards[id]??0,balance:w.balance};
   }
   find(kind,id){
-    try{return descriptor(this.skinRoot,kind,id);}
-    catch{throw error(404,'皮肤已下架或格式有误，请刷新商店');}
+    for(const root of this.roots){
+      try{return descriptor(root,kind,id);}catch{}
+    }
+    throw error(404,'皮肤已下架或格式有误，请刷新商店');
   }
   state(uid){
     const w=this.wallet(uid);
@@ -156,12 +159,15 @@ class SkinShop {
   async scan(){
     const items=[];
     let skipped=0;
-    for(const kind of slots){
-      const folder=path.join(this.skinRoot,kind);
+    const seen=new Set();
+    for(const root of this.roots)for(const kind of slots){
+      const folder=path.join(root,kind);
       if(!fs.lstatSync(folder,{throwIfNoEntry:false})?.isDirectory())continue;
       for(const dir of await fs.promises.readdir(folder,{withFileTypes:true})){
         if(!dir.isDirectory()||dir.name.startsWith('.'))continue;
-        try{items.push(descriptor(this.skinRoot,kind,dir.name).item);}
+        const id=key(kind,dir.name);
+        if(seen.has(id))continue;
+        try{items.push(descriptor(root,kind,dir.name).item);seen.add(id);}
         catch{skipped++;}
         if((items.length+skipped)%8===0)await new Promise(resolve=>setImmediate(resolve));
       }
