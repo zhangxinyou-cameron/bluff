@@ -241,7 +241,7 @@ const server = http.createServer(async (req, res) => {
   catch (_) { res.writeHead(400); res.end('Bad request'); return; }
   if (pathname === '/') pathname = '/index.html';
   const filePath = path.resolve(publicRoot, '.' + pathname);
-  if (!filePath.startsWith(publicRoot + path.sep)) {
+  if (pathname.includes('\\') || !filePath.startsWith(publicRoot + path.sep)) {
     res.writeHead(403); res.end('Forbidden'); return;
   }
   try { await serveAsset(req, res, filePath); }

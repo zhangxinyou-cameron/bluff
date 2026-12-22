@@ -2,16 +2,36 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+
+// Preserve the native IShellLinkW vtable order. Persist with the Unicode file API.
+[ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+class ShellLink {}
+[ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IShellLinkW {
+    void GetPath(); void GetIDList(); void SetIDList(); void GetDescription(); void SetDescription();
+    void GetWorkingDirectory();
+    void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string directory);
+    void GetArguments();
+    void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+    void GetHotkey(); void SetHotkey(); void GetShowCmd(); void SetShowCmd(); void GetIconLocation();
+    void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+    void SetRelativePath(); void Resolve();
+    void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
+}
 class Bluff {
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
     static void Shortcut(string name, string args) {
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        dynamic link = shell.CreateShortcut(Path.Combine(Environment.GetEnvironmentVariable("BLUFF_SHORTCUT_DIR") ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), name+".lnk"));
-        link.TargetPath = Application.ExecutablePath;
-        link.WorkingDirectory = Root;
-        link.Arguments = args;
-        link.IconLocation = Application.ExecutablePath + ",0";
-        link.Save();
+        string folder = Environment.GetEnvironmentVariable("BLUFF_SHORTCUT_DIR") ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var link = (IShellLinkW)new ShellLink();
+        try {
+            link.SetPath(Application.ExecutablePath);
+            link.SetWorkingDirectory(Root);
+            link.SetArguments(args);
+            link.SetIconLocation(Application.ExecutablePath,0);
+            ((IPersistFile)link).Save(Path.Combine(folder, name+".lnk"),true);
+        } finally { Marshal.FinalReleaseComObject(link); }
     }
     [STAThread]
     static int Main(string[] args) {
