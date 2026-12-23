@@ -675,7 +675,7 @@
       + (originTab === 'reports' ? '#reports' : '') : null;
     display(el('header', { className: 'club-hero club-report-heading' },
       el('div', { className: 'club-page-hero' }, pennant(), el('h1', {}, report.name || '牌局赛报')),
-      muted(`${date(report.endedAt)} · ${report.hands} 手 · ${deck[rules.deckMode]} · ${blinds[rules.blindMode]} · 大盲 ${rules.bigBlind} · ${rules.allowBuyIn ? rules.buyInThreshold == null ? '可贷款买入' : `筹码低于 ${rules.buyInThreshold} 可买入` : '淘汰制'}`),
+      muted(`${date(report.endedAt)} · ${report.hands} 手 · ${deck[rules.deckMode]} · ${blinds[rules.blindMode]} · 大盲 ${rules.bigBlind}${rules.allInBB==null?"":" · 每手封顶 "+rules.allInBB+" BB"} · ${rules.allowBuyIn ? rules.buyInThreshold == null ? '可贷款买入' : `筹码低于 ${rules.buyInThreshold} 可买入` : '淘汰制'}`),
       report.voidReason ? muted('本场已作废 · ' + report.voidReason) :
         report.leagueCoins!=null ? muted('我的联赛币 +'+report.leagueCoins+' · 本场每净赚 '+report.leagueCoinBB+' BB 获 1 枚') : null,
       back ? buttonLink('返回所属联赛', back, true) : null),

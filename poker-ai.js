@@ -37,7 +37,7 @@ function observe(g,seatId,history=[]){
   const actions=[];for(let i=history.length-1;i>=0&&actions.length<180;i--){const e=history[i];if(e.kind==='action')actions.push({seatId:e.seatId,hand:e.hand,street:e.street,action:e.action,amount:e.amount,raised:e.raised,facedBet:e.facedBet,automatic:e.automatic});}actions.reverse();
   // Explicit allowlist: never copy the game, its deck, private reveals, hand
   // results or any opponent holeCards into the strategy's input.
-  const players=g.players.map(p=>({id:p.id,chips:p.chips,currentBet:p.currentBet,totalBet:p.totalBet,folded:!!p.folded,allIn:!!p.allIn,isActive:!!p.isActive,disconnected:!!p.disconnected,acted:!!p.acted}));
+  const players=g.players.map(p=>({id:p.id,chips:E.available(g,p),currentBet:p.currentBet,totalBet:p.totalBet,folded:!!p.folded,allIn:!!p.allIn,isActive:!!p.isActive,disconnected:!!p.disconnected,acted:!!p.acted}));
   return{seatId,handNumber:g.handNumber,phase:g.phase,variant:g.variant,blindRule:g.blindRule,pot:g.pot,currentBet:g.currentBet,minRaise:g.minRaise,bigBlind:g.bigBlind,
     dealerId:g.players[g.dealerIndex]?.id,position:g.positions?.[seatId]||null,canRaise:E.canRaise(g,me),hole:me.holeCards.map(c=>({rank:c.rank,suit:c.suit})),board:g.communityCards.map(c=>({rank:c.rank,suit:c.suit})),players,
     actions};

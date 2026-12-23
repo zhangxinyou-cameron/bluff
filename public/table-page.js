@@ -112,7 +112,7 @@ function startGameHost() {
     }
   }
   if (g.players.length < 2) { g = null; return; }
-  g = PokerEngine.createGame(g.players, settings.bigBlind, {allowBuyIn:settings.allowBuyIn,hostSeatId:mySeatId});
+  g = PokerEngine.createGame(g.players, settings.bigBlind, {allInBB:settings.allInBB,allowBuyIn:settings.allowBuyIn,hostSeatId:mySeatId});
   startNewHand();
   broadcastGameState('gameStart');
   showGameScreen();
@@ -193,7 +193,7 @@ function renderSeats() {
   const buyIn=settings.allowBuyIn?`允许贷款买入 · ${settings.buyInThreshold==null?'筹码门槛不限':`筹码低于 ${settings.buyInThreshold} 可买入`} · 每手上限 ${settings.loanPerHandLimit??'无限'} · 未还本金上限 ${settings.loanTotalLimit??'无限'}`:
     `淘汰赛 · 结算人数门槛 ${settings.minPlayers} 人`;
   document.getElementById('waitRuleSummary').textContent=
-    `${deck} · ${blinds} · 1 倍底注 ${settings.bigBlind} · 初始筹码 ${settings.initChips} · ${buyIn} · ${settings.showWinRate===false?'不显示胜率':'显示胜率'} · 跑马间隔 ${(settings.runoutDelayMs??3000)/1000} 秒`;
+    `${deck} · ${blinds} · 1 倍底注 ${settings.bigBlind} · 初始筹码 ${settings.initChips} · ${settings.allInBB==null?"梭哈无限":`每手封顶 ${settings.allInBB} BB（${settings.allInBB*settings.bigBlind}，含盲注和底注）`} · ${buyIn} · ${settings.showWinRate===false?'不显示胜率':'显示胜率'} · 跑马间隔 ${(settings.runoutDelayMs??3000)/1000} 秒`;
   let html = '';
   for (let i = 0; i < maxPlayers; i++) {
     const s = seats[i];
@@ -269,8 +269,8 @@ function tableSeatRows(players, viewerId) {
 }
 
 function potRaisePresets(game,player) {
-  const call=Math.max(0,game.currentBet-player.currentBet),potAfterCall=game.pot+Math.min(call,player.chips);
-  const min=game.currentBet+game.minRaise,max=player.currentBet+player.chips;
+  const call=Math.max(0,game.currentBet-player.currentBet),potAfterCall=game.pot+Math.min(call,PokerEngine.available(game,player));
+  const min=game.currentBet+game.minRaise,max=player.currentBet+PokerEngine.available(game,player);
   return [[.5,'半池'],[.75,'¾池'],[1,'满池'],[2,'双倍底池']].map(([fraction,label])=>({fraction,label,amount:Math.min(max,Math.max(min,Math.round(game.currentBet+potAfterCall*fraction)))}));
 }
 
@@ -287,7 +287,7 @@ function chipAmount(amount){return chipNumbers.format(amount);}
 function raiseSliderSpec(game,player) {
   const step=Math.max(1,Math.floor(game.smallBlind??game.bigBlind/2));
   const min=Math.ceil((game.currentBet+game.minRaise)/step)*step;
-  const max=Math.floor((player.chips+player.currentBet)/step)*step;
+  const max=Math.floor((PokerEngine.available(game,player)+player.currentBet)/step)*step;
   return {step,min,max,disabled:min>max};
 }
 
@@ -394,19 +394,20 @@ function renderGame(g, presentation) {
     document.getElementById('actionHint').textContent = '操作已发送，等待房主确认...';
     return;
   }
+  const available=PokerEngine.available(g,cp);
   const raiseAllowed = cp.canRaise;
-  const canRaise = raiseAllowed && cp.chips + cp.currentBet >= g.currentBet + g.minRaise;
+  const canRaise = raiseAllowed && available + cp.currentBet >= g.currentBet + g.minRaise;
   if(raiseMode&&!canRaise)raiseMode=false;
 
   if (raiseMode) {
     // 加注滑杆
     const minT = g.currentBet + g.minRaise;
-    const maxT = cp.chips + cp.currentBet;
+    const maxT = available + cp.currentBet;
     if (raiseValue < minT) raiseValue = minT;
     if (raiseValue > maxT) raiseValue = maxT;
     const presets=potRaisePresets(g,cp);
     const slider=raiseSliderSpec(g,cp);
-    let html = `<div class="raise-slider"><div class="raise-level">当前 ${g.betLevel||0}-BET · 本次加注为 ${(g.betLevel||0)+1}-BET · 滑条每格 ${slider.step}（小盲）</div><div class="raise-presets">${presets.map(({fraction,label,amount})=>`<button class="sound-button" data-pot-fraction="${fraction}" title="先跟注后，按底池 ${Math.round(fraction*100)}% 加注；受最小加注和筹码限制" onclick="RiverTable.raiseTo(${amount})"><span>${label}</span><small>至 ${amount}</small></button>`).join('')}${[3,4].map(multiple=>{const amount=Math.min(maxT,Math.max(minT,g.currentBet*multiple));return `<button class="sound-button" data-raise-multiple="${multiple}" onclick="RiverTable.raiseTo(${amount})"><span>${multiple}×当前注</span><small>至 ${amount}</small></button>`;}).join('')}</div><label class="raise-amount">加注至 <input id="raiseAmount" type="number" min="${minT}" max="${maxT}" value="${raiseValue}" inputmode="numeric" oninput="RiverTable.raiseInput(this.value)"><button class="sound-button" id="raiseMaxBtn" onclick="RiverTable.raiseTo(${maxT})" title="选择全部筹码，包括不足一格的零头">梭哈</button></label>
+    let html = `<div class="raise-slider"><div class="raise-level">当前 ${g.betLevel||0}-BET · 本次加注为 ${(g.betLevel||0)+1}-BET · 滑条每格 ${slider.step}（小盲）</div><div class="raise-presets">${presets.map(({fraction,label,amount})=>`<button class="sound-button" data-pot-fraction="${fraction}" title="先跟注后，按底池 ${Math.round(fraction*100)}% 加注；受最小加注和筹码限制" onclick="RiverTable.raiseTo(${amount})"><span>${label}</span><small>至 ${amount}</small></button>`).join('')}${[3,4].map(multiple=>{const amount=Math.min(maxT,Math.max(minT,g.currentBet*multiple));return `<button class="sound-button" data-raise-multiple="${multiple}" onclick="RiverTable.raiseTo(${amount})"><span>${multiple}×当前注</span><small>至 ${amount}</small></button>`;}).join('')}</div><label class="raise-amount">加注至 <input id="raiseAmount" type="number" min="${minT}" max="${maxT}" value="${raiseValue}" inputmode="numeric" oninput="RiverTable.raiseInput(this.value)" onchange="this.value=raiseValue"><button class="sound-button" id="raiseMaxBtn" onclick="RiverTable.raiseTo(${maxT})" title="选择本手可投入的全部筹码">梭哈</button></label>
       <input type="range" min="${slider.disabled?minT:slider.min}" max="${slider.disabled?minT:slider.max}" step="${slider.step}" value="${raiseValue}" ${slider.disabled?'disabled':''} title="按小盲 ${slider.step} 的整数倍选择；精确数值可手输或点梭哈"
         oninput="raiseValue=parseInt(this.value);document.getElementById('raiseAmount').value=raiseValue;"/>
       <div style="display:flex;gap:8px;margin-top:6px;">
@@ -419,9 +420,9 @@ function renderGame(g, presentation) {
 
   let html = `<div class="action-row betting-actions">`;
   if (canCheck) html += `<button class="action-btn action-check" onclick="playerAction('check')">过牌</button>`;
-  else html += `<button class="action-btn action-call" onclick="playerAction('call')">跟注 <strong>${chipAmount(Math.min(need,cp.chips))}</strong></button>`;
+  else html += `<button class="action-btn action-call" onclick="playerAction('call')">跟注 <strong>${chipAmount(Math.min(need,available))}</strong></button>`;
   if (canRaise) html += `<button class="action-btn action-raise" onclick="startRaise()">加注 <small>${(g.betLevel||0)+1}-BET · 至 ${chipAmount(g.currentBet+g.minRaise)}</small></button>`;
-  if (raiseAllowed || cp.chips+cp.currentBet<=g.currentBet) html += `<button class="action-btn action-allin" aria-haspopup="dialog" onclick="playerAction('allin')">梭哈 <strong>${chipAmount(cp.chips)}</strong></button>`;
+  if (raiseAllowed || available+cp.currentBet<=g.currentBet) html += `<button class="action-btn action-allin" aria-haspopup="dialog" onclick="playerAction('allin')">梭哈 <strong>${chipAmount(available)}</strong></button>`;
   html += `<button class="action-btn action-fold" aria-haspopup="dialog" onclick="playerAction('fold')">弃牌</button></div>`;
   panel.innerHTML = html;
   document.getElementById('actionHint').textContent = `轮到你了`;
@@ -710,7 +711,7 @@ function aiTurn() {
   const rand = Math.random();
   if (need > 0 && rand < need / (g.pot + need) * .5) handleAction(p.id, 'fold');
   else if (rand > .85 && PokerEngine.canRaise(g, p)) {
-    const amount = Math.min(PokerEngine.minimumRaiseTo(g), p.chips + p.currentBet);
+    const amount = Math.min(PokerEngine.minimumRaiseTo(g), PokerEngine.available(g,p) + p.currentBet);
     handleAction(p.id, amount > g.currentBet ? 'raise' : 'call', amount);
   } else handleAction(p.id, need > 0 ? 'call' : 'check');
 }
@@ -994,9 +995,13 @@ function onSettingsChange() {
   if(g)return;
   const readLimit=id=>{const raw=document.getElementById(id).value.trim();return ['','无限','不限'].includes(raw)?null:/^\d+$/.test(raw)?Number(raw):NaN;};
   const perHand=readLimit('loanPerHandLimit'),total=readLimit('loanTotalLimit');
-  const threshold=readLimit('buyInThreshold');
+  const threshold=readLimit('buyInThreshold'),cap=readLimit('allInBB');
+  if(!PokerEngine.validCap(cap)){
+    document.getElementById('allInBB').value=settings.allInBB??'无限';
+    alert('梭哈上限请输入 2 至 1000000 的整数 BB，或选无限');return;
+  }
   if(![perHand,total,threshold].every(PokerEngine.validLoanLimit)){alert('贷款限额和买入门槛请输入0或正整数，也可设为不限');return;}
-  settings.loanPerHandLimit=perHand;settings.loanTotalLimit=total;settings.buyInThreshold=threshold;
+  settings.allInBB=cap;settings.loanPerHandLimit=perHand;settings.loanTotalLimit=total;settings.buyInThreshold=threshold;
   settings.bigBlind = parseInt(document.getElementById('bigBlindSel').value);
   settings.initChips = parseInt(document.getElementById('initChipsSel').value);
   settings.minPlayers = parseInt(document.getElementById('minPlayersSel').value);

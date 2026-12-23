@@ -435,7 +435,12 @@
     const player=state.players[state.currentPlayerIndex];
     if(action==='fold'){
       node('foldHint').textContent=state.currentBet===player.currentBet?'当前可以免费过牌。确认弃牌将退出本手。':'确认后将退出本手，不再争夺底池。';
-    }else node('allinAmount').textContent=chipAmount(player.chips);
+    }else{
+      const available=PokerEngine.available(state,player);
+      node('allinAmount').textContent=chipAmount(available);
+      node('allinReserve').textContent=state.allInBB==null?'':
+        `本轮至 ${chipAmount(player.currentBet+available)}，本手累计 ${chipAmount(player.totalBet+available)}，保留 ${chipAmount(player.chips-available)} 筹码。`;
+    }
     decisionTarget=target;
     node(decisionDialogs[action]).showModal();
   }
@@ -464,10 +469,10 @@
       node('minPlayersSel').disabled=settings.allowBuyIn;
       node('showWinRateSel').value=settings.showWinRate===false?'no':'yes';node('showWinRateSel').disabled=!isHost;
       node('runoutDelaySel').value=String(settings.runoutDelayMs??3000);node('runoutDelaySel').disabled=!isHost;
-      for(const id of ['loanPerHandLimit','loanTotalLimit','buyInThreshold']){
+      for(const id of ['allInBB','loanPerHandLimit','loanTotalLimit','buyInThreshold']){
         const input=node(id);
         if(document.activeElement!==input)input.value=settings[id]==null?(id==='buyInThreshold'?'不限':'无限'):String(settings[id]);
-        input.disabled=!isHost||!settings.allowBuyIn;
+        input.disabled=!isHost||(id!=='allInBB'&&!settings.allowBuyIn);
       }
       const me=seats[mySeatId];
       setConnectionStatus(isHost?'房间已创建，等待玩家加入...':me?.ready?'已准备，等待房主开始游戏':'已连接房间，请点击准备');
@@ -517,7 +522,7 @@
       node('nextHandBtn')&&(node('nextHandBtn').disabled=!!pending||!wsConnected||(state.nextHandReady||[]).includes(mySeatId));
     }else{showGameScreen();renderGame(view,remaining>0?presentation:null);}
     const blindRule=state.blindRule||(state.variant==='short'?'ante':'standard'),blindLabel=blindRule==='ante'?'全员底注＋庄家盲注':blindRule==='position'?'下家1倍 / 下下家半倍':'标准大小盲';
-    node('rulesBadge').textContent=`${state.variant==='short'?'短牌':'标准德扑'} · ${blindLabel}`;
+    node('rulesBadge').textContent=`${state.variant==='short'?'短牌':'标准德扑'} · ${blindLabel}${state.allInBB==null?'':' · '+state.allInBB+' BB 封顶'}`;
     node('actionPanel').dataset.rules=node('rulesBadge').textContent;
     node('rulesBadge').title=(state.variant==='short'?'36张6—A，同花大于葫芦，A6789最小顺子；':'52张标准德州扑克；')+(blindRule==='position'?`庄家左手第一位 ${state.bigBlind}、第二位 ${Math.floor(state.bigBlind/2)}，其他人不付底注`:blindRule==='ante'?`全员底注 ${state.bigBlind}，庄家另付一份盲注`:`小盲 ${Math.floor(state.bigBlind/2)} / 大盲 ${state.bigBlind}`);
     // A busy chat can push the last action out of the recent history window.
@@ -720,7 +725,7 @@
     const state=lastSnapshot?.game;
     if(!state)return;
     const player=state.players[state.currentPlayerIndex];
-    if(player?.id===mySeatId&&raiseValue===player.currentBet+player.chips)return askDecision('allin',raiseValue);
+    if(player?.id===mySeatId&&raiseValue===player.currentBet+PokerEngine.available(state,player))return askDecision('allin',raiseValue);
     raiseMode=false;
     command('raise',{amount:raiseValue,handNumber:state.handNumber,revision:state.revision});
   };

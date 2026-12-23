@@ -1,4 +1,4 @@
-THE RIVER · 1.1.0
+THE RIVER · 1.1.1
 
 Windows   完整解压，在文件夹中双击 Bluff.exe。无需安装 Node.js。
 Ubuntu    在应用中心安装 deb 后打开 THE RIVER。便携包解压后运行 Bluff（如有提示请允许执行）。

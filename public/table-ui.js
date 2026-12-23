@@ -193,7 +193,7 @@
     el('looksDialog')?.close();
     hideTurnNotice();const notice=el('turnNotice'),me=game.players.find(p=>p.id===mySeatId),need=Math.max(0,game.currentBet-me.currentBet);
     notice.querySelector('.turn-notice-eyebrow').textContent='YOUR TURN'+(me.position?' · '+me.position.label:'');
-    el('turnNoticeDetail').textContent=need?`跟注 ${Math.min(need,me.chips)} · 加注 · 弃牌`:'过牌 · 加注 · 弃牌';el('turnNoticeSeconds').textContent=Math.ceil(seconds)+'s';notice.hidden=false;
+    el('turnNoticeDetail').textContent=need?`跟注 ${Math.min(need,PokerEngine.available(game,me))} · 加注 · 弃牌`:'过牌 · 加注 · 弃牌';el('turnNoticeSeconds').textContent=Math.ceil(seconds)+'s';notice.hidden=false;
     try{notice.showPopover?.();}catch(_){}
     noticeTimer=setTimeout(hideTurnNotice,1650);
   }
@@ -264,7 +264,7 @@
     clearTimeout(feedbackTimer);feedbackTimer=setTimeout(()=>{el('socialFeedback').textContent='轻松互动，享受每一手好牌。';el('socialFeedback').dataset.state='';},4000);
   }
   function raiseTo(amount){raiseValue=Math.round(amount);renderGame(state());}
-  function raiseInput(value){const game=state(),me=game.players.find(p=>p.id===mySeatId);raiseValue=Math.max(game.currentBet+game.minRaise,Math.min(me.chips+me.currentBet,Math.floor(Number(value)||0)));const slider=document.querySelector('.raise-slider input[type=range]');if(slider)slider.value=raiseValue;}
+  function raiseInput(value){const game=state(),me=game.players.find(p=>p.id===mySeatId);raiseValue=Math.max(game.currentBet+game.minRaise,Math.min(PokerEngine.available(game,me)+me.currentBet,Math.floor(Number(value)||0)));const slider=document.querySelector('.raise-slider input[type=range]');if(slider)slider.value=raiseValue;}
   const viewport=()=>document.documentElement.style.setProperty('--play-height',Math.round(window.visualViewport?.height||innerHeight)+'px');
   viewport();window.addEventListener('resize',viewport);window.visualViewport?.addEventListener('resize',viewport);
   window.RiverTable={update,layout,render,clock,event,open,canShowTo,openAvatar,openPeekSettings,savePeekSettings,setTab,targetChanged,raiseTo,raiseInput,feedback,toast,

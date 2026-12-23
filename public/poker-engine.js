@@ -80,7 +80,7 @@ function cmpHand(a,b) {
   function createGame(players, bigBlind, options = {}) {
     return { players: players.slice().sort((a,b)=>a.id-b.id).map(p => ({ ...p, holeCards: [], currentBet: 0, totalBet: 0, eliminatedHand: null, eliminationStack: null,
       initialChips:p.chips,bankDebt:0,totalBorrowed:0,totalRepaid:0,bankVersion:0,lastBankRequest:null,chipsAfterHand:null,borrowHandNumber:-1,borrowedThisHand:0 })),
-      allowBuyIn:options.allowBuyIn===true,buyInThreshold:validLoanLimit(options.buyInThreshold)?options.buyInThreshold??null:null,loanPerHandLimit:validLoanLimit(options.loanPerHandLimit)?options.loanPerHandLimit??null:null,loanTotalLimit:validLoanLimit(options.loanTotalLimit)?options.loanTotalLimit??null:null,hostSeatId:options.hostSeatId??0,endRequested:false,bankLog:[],bankSequence:0,
+      allInBB:validCap(options.allInBB)?options.allInBB??null:null,allowBuyIn:options.allowBuyIn===true,buyInThreshold:validLoanLimit(options.buyInThreshold)?options.buyInThreshold??null:null,loanPerHandLimit:validLoanLimit(options.loanPerHandLimit)?options.loanPerHandLimit??null:null,loanTotalLimit:validLoanLimit(options.loanTotalLimit)?options.loanTotalLimit??null:null,hostSeatId:options.hostSeatId??0,endRequested:false,bankLog:[],bankSequence:0,
       showWinRate:options.showWinRate!==false,autoDeck:options.autoDeck===true,deckMode:options.deckMode||'auto',variant:'standard',blindMode:options.blindMode||'auto',blindRule:'standard',blindSeats:null,runTwiceEnabled:options.runTwiceEnabled===true,
       initialTotal:players.reduce((sum,p)=>sum+p.chips,0),
       deck: [], communityCards: [], pot: 0, currentBet: 0, minRaise: bigBlind,
@@ -94,9 +94,14 @@ function cmpHand(a,b) {
     if (!g.nextHandReady.includes(seatId)) g.nextHandReady.push(seatId);
     return true;
   }
+  function validCap(value){return value==null||Number.isSafeInteger(value)&&value>=2&&value<=1000000;}
+  function available(g,p){
+    if(g.allInBB==null)return p.chips;
+    return Math.max(0,Math.min(p.chips,g.allInBB*g.bigBlind-p.totalBet));
+  }
   function commit(g, p, amount) {
     p.chips -= amount; p.currentBet += amount; p.totalBet += amount; g.pot += amount;
-    p.allIn = p.chips === 0;
+    p.allIn = available(g,p) === 0;
   }
   function assignPositions(g){
     const active=g.players.filter(p=>p.isActive),button=g.players[g.dealerIndex],n=active.length,buttonIndex=active.indexOf(button);
@@ -172,17 +177,18 @@ function cmpHand(a,b) {
     const p=g.players[g.currentPlayerIndex];
     if (!p || p.id!==seatId || !actionable(p)) return { ok:false, message:'尚未轮到你行动' };
     const need=Math.max(0,g.currentBet-p.currentBet);
+    const stack=available(g,p);
     let total=p.currentBet;
     if (action==='fold') p.folded=true;
     else if (action==='check') {
       if (need>0) return { ok:false, message:'当前需要跟注，不能过牌' };
-    } else if (action==='call') total+=Math.min(need,p.chips);
+    } else if (action==='call') total+=Math.min(need,stack);
     else if (action==='raise' || action==='allin') {
-      total=action==='allin'?p.currentBet+p.chips:amount;
-      if (!Number.isSafeInteger(total) || total<=p.currentBet || total>p.currentBet+p.chips) return { ok:false, message:'下注金额无效' };
+      total=action==='allin'?p.currentBet+stack:amount;
+      if (!Number.isSafeInteger(total) || total<=p.currentBet || total>p.currentBet+stack) return { ok:false, message:'下注金额无效' };
       if (total>g.currentBet) {
         if (!canRaise(g,p)) return { ok:false, message:'当前不能再次加注，只能跟注或弃牌' };
-        if (total<minimumRaiseTo(g) && total!==p.currentBet+p.chips) return { ok:false, message:'加注未达到最小额度' };
+        if (total<minimumRaiseTo(g) && total!==p.currentBet+stack) return { ok:false, message:'加注未达到最小额度' };
       } else if (action==='raise') return { ok:false, message:'加注必须高于当前下注' };
     } else return { ok:false, message:'未知操作' };
     const oldBet=g.currentBet;
@@ -383,5 +389,5 @@ function cmpHand(a,b) {
   function canRequestPeek(p) {
     return !!p&&!p.disconnected&&p.connected!==false&&((p.folded&&p.holeCards?.length===2)||(!p.isActive&&p.chips===0));
   }
-  return {createDeck,shuffle,getCombos,eval5,evalBest,cmpHand,createGame,startHand,applyAction,canRaise,minimumRaiseTo,advance,endRound,settle,resolveRunout,disconnect,betting,confirmationPlayers,allConfirmed,confirmNextHand,standings,sessionFinished,bankTransaction,requestSessionEnd,canRequestPeek,validLoanLimit,loanAllowance,belowBuyInThreshold};
+  return {createDeck,shuffle,getCombos,eval5,evalBest,cmpHand,createGame,startHand,applyAction,canRaise,minimumRaiseTo,advance,endRound,settle,resolveRunout,disconnect,betting,confirmationPlayers,allConfirmed,confirmNextHand,standings,sessionFinished,bankTransaction,requestSessionEnd,canRequestPeek,available,validCap,validLoanLimit,loanAllowance,belowBuyInThreshold};
 });
