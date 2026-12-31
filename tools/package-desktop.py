@@ -12,7 +12,7 @@ node_url = 'https://nodejs.org/dist/v24.18.0/'
 cf_url = 'https://github.com/cloudflare/cloudflared/releases/download/2026.10.5/'
 files = ('access accounts hand-collections identity-http league-coins league-points leagues local-store '
          'match-stats operation-rating player-image poker-ai rating-model rating-titles room-extras '
-         'room-manager server skin-shop snapshot-delta team-flags tunnel').split()
+         'room-manager server skin-shop snapshot-delta team-flags tunnel routes handoff').split()
 
 def download(name, url, digest):
     dest = cache / name
@@ -81,7 +81,7 @@ def ubuntu(work):
     ctrl=work/'meta'
     ctrl.mkdir()
     (ctrl/'control').write_text('Package: bluff\nVersion: '+version+'\nArchitecture: amd64\nMaintainer: THE RIVER Team <bluff@localhost>\n'
-        'Depends: libc6 (>= 2.28), libstdc++6, libgcc-s1, xdg-utils, xdg-user-dirs, ca-certificates\n'
+        'Depends: libc6 (>= 2.28), libstdc++6, libgcc-s1, openssh-client, xdg-utils, xdg-user-dirs, ca-certificates\n'
         'Section: games\nPriority: optional\nDescription: THE RIVER private poker server and local dashboard\n',newline='\n')
     (work/'debian-binary').write_bytes(b'2.0\n')
     pack(ctrl,work/'control.tar.gz','.')

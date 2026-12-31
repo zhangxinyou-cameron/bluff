@@ -52,7 +52,19 @@ function render(s){
   $('uptime').textContent=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
   $('game').href=$('play').href=$('game').textContent='http://127.0.0.1:'+s.port+'/';
   $('reconnect').disabled=s.config.local;
-  $('reconnect').textContent=s.config.public||s.url?'重连公网隧道':'开启公网邀请';
+  $('reconnect').textContent=s.config.public||s.url?'重新测速':'开启公网邀请';
+  $('routes').replaceChildren(...(s.lines||[]).map(line=>{
+    const row=document.createElement('div'),btn=document.createElement('button');
+    row.className='row';
+    const active=!!line.url&&s.url===line.url;
+    const mins=Math.max(0,Math.ceil((line.expires-Date.now())/60000));
+    const time=line.expires?' · 约 '+mins+' 分钟'+(mins<=5?' 即将到期':''):'';
+    row.append(line.name+' · '+(line.ms==null?line.status:line.ms+' ms')+time);
+    btn.textContent=active?'邀请线路':'切换';
+    btn.disabled=active||!line.url;
+    btn.onclick=()=>run('switch',{name:line.name});
+    row.append(btn);return row;
+  }));
   $('copy').hidden=$('invite').hidden=!s.url;
   if(changed){
     $('lan').replaceChildren(...s.ips.map(ip=>{
@@ -118,7 +130,7 @@ $('stop').onclick=()=>{
   if(confirm('当前有 '+current.players+' 个在线连接。停服会中断未结束的牌局，确认停止？'))run('stop',{confirm:true});
 };
 $('reconnect').onclick=()=>{
-  if(confirm('将创建新的公网邀请地址，原公网连接可能会中断。继续？'))run('reconnect');
+  run('reconnect');
 };
 for(const id of ['folder','backup','shortcuts','quit'])$(id).onclick=()=>run(id);
 const tabs=[...document.querySelectorAll('nav button[data-panel]')];

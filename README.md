@@ -4,7 +4,7 @@
 
 代码同步维护于 [Gitee](https://gitee.com/zhang-xinyou/bluff) 和 [GitHub](https://github.com/zhangxinyou-cameron/bluff)。
 
-## 桌面发行版 1.1.0
+## 桌面发行版 1.2.0
 
 从 [GitHub Releases](https://github.com/zhangxinyou-cameron/bluff/releases) 选择系统对应的发行包。Windows x64 完整解压后双击 Bluff.exe，Ubuntu amd64 安装 deb 后在应用列表打开 THE RIVER，或解压 tar.gz 运行 Bluff。源码压缩包不含运行时。桌面版使用本机浏览器，无需安装 Node.js。
 
@@ -66,9 +66,13 @@ npm start
 
 出现「端口 3000 已被占用」时，若已有 Bluff 在运行，可打开 `http://localhost:3000` 继续使用。需要重启时，等牌局结束后关闭旧的启动窗口，再运行 `start.bat`。
 
-公网访问使用 Cloudflare Tunnel：Windows 将官方 `cloudflared.exe` 放在实际启动的项目根目录（例如 `E:\bluff\cloudflared.exe`），启动时会自动创建临时公网地址。也可将工具加入系统 PATH，或设置 `CLOUDFLARED_PATH` 为工具完整路径；指定路径优先，其次项目目录，再次 PATH。缺少工具时，终端会显示需要放置的具体目录，本地服务仍能运行。
+开启公网会同时尝试 Cloudflare、Pinggy 和 localhost.run，流量经第三方隧道转发。只在本机或局域网使用时请关闭公网邀请。后两条线路需要系统提供 ssh 和 ssh-keygen，使用单次临时密钥，不读取个人 SSH 配置。缺少某个组件不会阻止其他线路启动。
 
-隧道默认通过 HTTP/2 连接 Cloudflare，注册成功后启动窗口才会公布公网地址。启动失败或运行中退出时，窗口会显示 `cloudflared` 的报错并自动重试两次。临时地址申请遇到 HTTP 429 时，分别等待 60 秒和 120 秒再试。同 WiFi 访问和牌局会继续运行。恢复后请分享启动窗口显示的新地址。有网络配置需求时，可将 `CLOUDFLARED_PROTOCOL` 设置为 `quic` 或 `auto`。
+控制台只发布通过 HTTPS 和 WebSocket 检测的地址，延迟为开服机经公网返回本机的 WebSocket 往返时间。玩家页面显示各自的心跳延迟。可以手动切换邀请线路，正常情况下桌内玩家在两手之间迁移，断线时立即尝试已有备用线路。Pinggy 按免费连接约一小时估算，最后五分钟优先选其他可用线路。
+
+请保持牌桌网页打开，跨域切换只迁移对局连接。刷新、返回大厅、访问商城或导出记录前建议点「更新网页地址」。备用凭证每约 20 秒更新，单次有效 180 秒。页面被系统回收、全部线路失效或凭证过期时，请房主分享最新邀请链接，使用原账号重新加入。游戏服务必须保持运行。
+
+源码版的 Cloudflare 线路支持项目根目录、系统 PATH 或 CLOUDFLARED_PATH 指定的 cloudflared。遇到 429 时先等待 60 秒、120 秒，耗尽后进入 10 分钟冷却。可设置 CLOUDFLARED_PROTOCOL 为 quic 或 auto，默认 http2。
 
 从旧便携目录迁移时，需要一并复制 `cloudflared.exe` 到新目录；例如本机可将 `E:\update\cloudflared.exe` 复制至 `E:\bluff\cloudflared.exe`。工具不随 Git 上传或下载。将终端提供的 HTTPS 地址、房间号和本次密码告知朋友。临时地址会变化；服务器重启不保留内存中的房间。
 

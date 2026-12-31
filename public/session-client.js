@@ -21,7 +21,7 @@
   let warningUntil=0,historyPaintKey='',historyContext='';
   const eventClock=new Intl.DateTimeFormat('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
   let favorites=null;
-  const now=()=>Date.now()+clockOffset;
+  const now=()=>lastSnapshot?.networkHold?.at??(Date.now()+clockOffset);
   // Keep the result screen locked until a server snapshot carries the settled runout.
   const presentationRemaining=data=>Math.max(data.presentation?.timeline?1:0,(data.interactiveAt||0)-now());
   const safeRead=()=>{try{return JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch(_){return null;}};
@@ -35,6 +35,61 @@
       node('leagueEntryTitle').textContent='暂时无法进入比赛房';
       node('leagueEntryRetry').hidden=false;
     }
+  }
+let lines=[],preferred='',moving=null,activeOrigin=location.origin,routeName='',latency=null;
+  const movePage=node('movePage');
+  movePage.onclick=()=>{if(wsConnected&&!pending&&confirm('切换网页地址将自动恢复本桌，建议在两手之间操作。继续？'))raw({type:'pageTicket'});};
+  function showLatency(){
+    node('routeLatency').textContent=latency==null?'':(routeName?routeName+' · ':'')+latency+' ms';
+    movePage.hidden=activeOrigin===location.origin;
+  }
+  function routePacket(data){
+    if(data.type==='routes'){
+      lines=data.items;preferred=data.primary;routeName=data.active;
+      window.riverInvite=preferred;
+      showLatency();considerMove();
+      return true;
+    }
+    if(data.type==='pageTicket'){
+      if(data.target!==activeOrigin)return true;
+      const form=document.createElement('form'),field=document.createElement('input');
+      form.method='POST';form.action=data.target+'/_river/page';
+      field.type='hidden';field.name='ticket';field.value=data.key;
+      form.append(field);document.body.append(form);form.submit();return true;
+    }
+    return false;
+  }
+  function considerMove(){
+    if(!entry||!wsConnected||moving||document.hidden||!preferred||preferred===activeOrigin)return;
+    const current=lines.find(l=>l.url===activeOrigin);
+    const between=!lastSnapshot?.game||['hand_over','tournament_over'].includes(lastSnapshot.game.phase);
+    if(!current||(!pending&&between)||(current.expires&&current.expires-now()<90000))move(false);
+  }
+  function move(emergency){
+    if(moving)return true;
+    if(stopped||!entry||document.hidden)return false;
+    const next=lines.find(l=>l.url===preferred&&l.url!==activeOrigin)||
+      (emergency&&(lines.find(l=>l.url!==activeOrigin)||lines.find(l=>l.url!==location.origin)));
+    if(!next)return false;
+    lines=lines.filter(l=>l!==next);
+    const old=ws,room=entry.roomCode;
+    const candidate=moving=new WebSocket(next.url.replace(/^http/,'ws')+'/_river/move',['river',next.key]);
+    const timer=setTimeout(()=>candidate.close(),9000);
+    candidate.onclose=()=>{
+      clearTimeout(timer);
+      if(moving!==candidate)return;
+      moving=null;
+      if(old===ws&&!stopped&&entry?.roomCode===room&&!wsConnected)connect();
+    };
+    candidate.onmessage=e=>{
+      if(moving!==candidate||ws!==old||stopped||entry?.roomCode!==room||document.hidden){candidate.close();return;}
+      let data;try{data=JSON.parse(e.data);}catch{}
+      if(data?.type!=='verified'||data.proof!==next.proof){candidate.close();return;}
+      clearTimeout(timer);moving=null;
+      activeOrigin=next.url;
+      activateSocket(candidate,old);
+    };
+    return true;
   }
   function raw(data){if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
   function sync(){if(ws?.readyState===WebSocket.OPEN)raw({type:'sync',afterEvent:eventId});else connect();}
@@ -90,6 +145,7 @@
     paint(true);
   }
   function command(type,data={}){
+    if(lastSnapshot?.networkHold)return false;
     if(!wsConnected||!entry||ws?.readyState!==WebSocket.OPEN){status('正在核对最新牌局，暂时不能操作');verifyConnection();return;}
     if(pending){status('上一操作正在确认，请稍候');return;}
     const requestId=data.requestId||`${mySeatId}-${Date.now()}-${++bankRequestSequence}`;
@@ -285,7 +341,7 @@
     g=isHost?data.game:null;clientGameState=data.game;
     window.RiverTable?.update(data,identity?.profile?.uid);
     addEvents(data.events,wasConnected,data.serverTime);
-    if(pending&&((pending.acknowledged&&(data.commandSeq||0)>=pending.commandSeq)||Date.now()-pending.at>6000)){
+    if(pending&&(!wasConnected||(pending.acknowledged&&(data.commandSeq||0)>=pending.commandSeq)||Date.now()-pending.at>6000)){
       const received=(data.commandSeq||0)>=pending.commandSeq;
       pending=null;bankPending=false;actionPending=false;
       if(!received){warningUntil=Date.now()+3500;status('上次操作未到达服务器，请根据当前状态重新操作','warning');}
@@ -535,13 +591,21 @@
     node('actionAnnouncementText').textContent=summary?`${last.name} ${last.automatic?'超时自动 ':''}${summary.name}${summary.amount===null?'':' '+summary.amount}`:`第 ${state.handNumber} 手 · ${PHASE_NAMES[state.phase]||'本轮'} · 等待行动`;
     node('actionAnnouncement').dataset.action=last?.action||'deal';
     if(presentation?.timeline&&remaining>0){const count=state.communityCards.length,board=state.runoutBoards?.length||1,showingHands=now()-presentation.startedAt<presentation.timeline.showHandsMs;node('phaseText').textContent=showingHands?'亮牌展示':'梭哈跑马';node('actionAnnouncementText').textContent=showingHands?'争池玩家手牌已亮 · 先看牌再跑马':`${presentation.timeline.boardCount>1?'第 '+board+' 组 · ':''}${count>=5?'河牌已开 · 停留看牌':count===4?'转牌已开':count===3?'翻牌已开':'等待翻牌'} · 慢慢揭晓`;}
-    if(data.paused)status('异常检测已暂停牌局以保护筹码，请联系房主检查','error');
+    if(data.networkHold)status('正在切换公网线路，已暂停计时');
+    else if(data.paused)status('异常检测已暂停牌局以保护筹码，请联系房主检查','error');
     window.RiverTable?.render(data,locked);
     updateBankPrompt(state,locked);
     if(node('bankDialog').open){renderBank(state);if(locked&&state.phase==='hand_over'){node('bankBorrowBtn').disabled=true;node('bankRepayBtn').disabled=true;if(remaining>0)node('bankStatus').textContent='结算过场中，稍后可借还款。';}}
     updateClock();
   }
   function updateClock(){
+    const hold=lastSnapshot?.networkHold,notice=node('routePause');
+    notice.hidden=!hold;
+    if(hold){
+      const seconds=Math.ceil((hold.resumeAt-Date.now()-clockOffset)/1000);
+      notice.textContent=hold.resumeAt?'线路保护 · '+Math.max(0,seconds)+' 秒后恢复':'正在切换线路 · 牌局已暂停 · 等待 '+hold.waiting+' 人回桌';
+      return;
+    }
     const state=lastSnapshot?.game;if(!state)return;
     window.RiverTable?.clock(lastSnapshot,now(),!!pending||!wsConnected);
     const remaining=presentationRemaining(lastSnapshot);
@@ -565,6 +629,7 @@
     let data;try{data=JSON.parse(event.data);}catch(_){recover('收到异常数据，正在重新同步');return;}
     lastReceived=Date.now();
     try{
+      if(routePacket(data))return;
       if(data.type==='joined'){
         entry={roomCode:data.roomCode,resumeToken:data.resumeToken,isHost:data.isHost};
         roomCode=data.roomCode;isHost=data.isHost;mySeatId=data.seatId;sequence=Math.max(sequence,data.commandSeq||0);save();
@@ -574,6 +639,7 @@
       if(data.type==='snapshot'){snapshot(data);return;}
       if(data.type==='delta'){applyDelta(data);return;}
       if(data.type==='pong'){
+        if(Number.isFinite(data.nonce)){latency=Math.max(0,lastReceived-data.nonce);showLatency();}
         if(connectionProbe&&data.nonce===connectionProbe.nonce)connectionProbe.answered=true;
         const elapsed=lastReceived-data.nonce;
         if(Number.isSafeInteger(data.nonce)&&elapsed>=0&&elapsed<=SYNC_TIMEOUT){
@@ -627,6 +693,8 @@
   function recover(message){requireFreshState(message);verifyConnection();}
   function connect(replace=false){
     if(stopped||!entry)return;
+    if(moving)return;
+    if((replace||ws?.readyState===WebSocket.CLOSED)&&move(true))return;
     if(ws&&!replace&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(ws.readyState))return;
     const openSocket=()=>new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host);
     if(replace&&ws?.readyState===WebSocket.OPEN){
@@ -638,12 +706,12 @@
       socket.onopen=()=>{
         if(replacement!==candidate||ws!==previous||stopped||document.hidden){socket.close();return;}
         clearTimeout(candidate.timer);
-        replacement=null;
+        replacement=null;activeOrigin=location.origin;
         activateSocket(socket,previous);
       };
       return;
     }
-    activateSocket(openSocket());
+    activeOrigin=location.origin;activateSocket(openSocket());
   }
   function activateSocket(socket,previous=null){
     clearTimeout(reconnectTimer);
@@ -682,7 +750,7 @@
         reconnectTimer=null;
         connect();
       },Math.min(8000,600*2**Math.min(retry++,4)));
-      if(retry===3&&typeof fetch==='function')fetch('/api/session').then(result=>{
+      if(retry===3&&lines.length===0&&typeof fetch==='function')fetch('/api/session').then(result=>{
         if(result.status===401&&ws===socket&&!wsConnected){stopped=true;status('登录已过期，请重新登录后恢复席位','expired');}
       }).catch(()=>{});
     };
@@ -697,6 +765,7 @@
         catch(error){status(error.message,'error');return;}
       }
     }
+    lines=[];preferred=routeName=window.riverInvite='';moving?.close();moving=null;latency=null;
     intentional=true;clearProbe();cancelReplacement();if(ws){ws.onclose=null;ws.close();ws=null;}
     window.RiverSalon?.hide();
     g=null;clientGameState=null;lastSnapshot=null;lastVersion=expectedVersion=-1;lastDeadlineProbe=0;historyViews=newHistory();historyPaintKey=historyContext='';eventId=0;pending=null;sequence=0;stopped=false;retry=0;
@@ -793,6 +862,7 @@
     if(!entry||stopped||document.hidden)return;
     if(ws?.readyState===WebSocket.OPEN){
       const time=Date.now();
+      considerMove();
       if(time-lastReceived>LIVENESS_TIMEOUT){requireFreshState('暂未收到服务器响应，正在同步…');verifyConnection({fast:!!entry.resumeToken});return;}
       if(!wsConnected&&lastSnapshot){verifyConnection();return;}
       if(time-lastPing>PING_INTERVAL){lastPing=time;raw({type:'ping',nonce:lastPing});}
@@ -868,6 +938,11 @@
     }catch(error){
       if(error.status===401){location.reload();return;}
       status(error.message,'error');
+    }
+    const transfer=location.hash.match(/^#resume=(\d{6})$/);
+    if(transfer&&identity?.profile){
+      history.replaceState(null,'',location.pathname);
+      entry={roomCode:transfer[1],isHost:false};roomCode=transfer[1];connect();return;
     }
     const saved=safeRead(),match=location.hash.match(/room=(\d{6})/);
     if(saved&&(!match||match[1]===saved.roomCode)){const name=localStorage.getItem('starstone_name');if(name)myName=name;node('nameInput').value=myName;entry=saved;sequence=saved.commandSeq||0;roomCode=saved.roomCode;isHost=saved.isHost;showWaitScreen();connect();}

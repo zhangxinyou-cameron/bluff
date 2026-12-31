@@ -10,7 +10,7 @@ const { createHash } = require('node:crypto');
 const { WebSocketServer } = require('ws');
 const { AccessControl, promptStartupPassword } = require('./access');
 const { RoomManager } = require('./room-manager');
-const { findCloudflared, startQuickTunnel } = require('./tunnel');
+const { findCloudflared } = require('./tunnel');
 const { Accounts, profile } = require('./accounts');
 const { MatchStats } = require('./match-stats');
 const { Leagues } = require('./leagues');
@@ -217,9 +217,10 @@ async function serveHistory(req, res) {
 
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'DENY');
   try {
+    if(req.url.startsWith('/_river/')&&await routes.http(req,res))return;
     if (await access.handle(req, res)) return;
   } catch (error) {
     if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -272,6 +273,7 @@ const sessionCheck = setInterval(() => {
 }, 60000);
 sessionCheck.unref();
 server.on('upgrade', (req, socket, head) => {
+  if(routes.upgrade(req,socket,head))return;
   const session=accounts?.session(req,access.token(req));
   if (!access.authenticated(req)||(accounts&&!session)) {
     socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
@@ -287,8 +289,9 @@ server.on('upgrade', (req, socket, head) => {
 });
 const rooms = new Map();
 const roomManager = new RoomManager(rooms);
+const routes=require('./handoff').network({server,wss,manager:roomManager,access,accounts:()=>accounts});
 wss.on('connection', (ws, req, session) => {
-  ws.accessKey=access.token(req);ws.roomCode=null;ws.seatId=-1;ws.isAlive=true;
+  ws.accessKey=ws.transfer?.ws.accessKey??access.token(req);ws.roomCode=null;ws.seatId=-1;ws.isAlive=true;
   if(session){ws.uid=session.uid;ws.accountToken=session.token;}
   ws.on('pong',()=>{ws.isAlive=true;});
   ws.on('error',()=>{});
@@ -299,7 +302,21 @@ wss.on('connection', (ws, req, session) => {
          accounts&&(accounts.sessions.get(ws.accountToken)?.expires||0)<=Date.now()){ws.close(4004,'Session expired');return;}
       let data;try{data=JSON.parse(message.toString());}catch(_){return;}
       if(!data||typeof data!=='object'||Array.isArray(data))return;
+      if(ws.superseded)return;
+      if(ws.transfer){
+        const t=ws.transfer;
+        if(data.type!=='joinRoom'||data.roomCode!==t.code||!routes.current(t)){ws.close(4004);return;}
+        data.resumeToken=t.seatToken;delete data.rejoinToken;
+        ws.transferredRoom=t.code;ws.transfer=null;
+      }
+      if(data.type==='pageTicket'){routes.page(ws);return;}
+      const joining=data.type==='joinRoom'&&!ws.roomCode;
+      if(joining&&ws.transferredRoom&&data.roomCode!==ws.transferredRoom)return;
       roomManager.handle(ws,data);
+      if(joining&&ws.roomCode){
+        routes.joined(ws,req);
+        roomManager.games.get(ws.roomCode).people.get(ws.seatId).routeUrl=ws.routeUrl;
+      }
     } catch(error) {console.error('Connection command:',error.message);}
   });
   ws.on('close',()=>{if(!ws.superseded)roomManager.leave(ws);});
@@ -321,38 +338,6 @@ function getLocalIPs() {
     }
   }
   return ips;
-}
-
-// 启动Cloudflare公网隧道
-function startTunnel(port) {
-  const exePath = findCloudflared();
-
-  if (!exePath) {
-    console.log('  公网隧道未启动：未找到 cloudflared。');
-    console.log('  请将 cloudflared'+(process.platform==='win32'?'.exe':'')+' 放到：'+__dirname);
-    console.log('  也可加入系统 PATH，或设置 CLOUDFLARED_PATH 为程序完整路径，然后重启。');
-    console.log('  本地和同 WiFi 访问仍可正常使用。');
-    return;
-  }
-
-  function printPublicUrl(url) {
-    console.log('');
-    console.log('==================================================');
-    console.log('  🌐 公网地址（发给任何朋友，不用同WiFi）:');
-    console.log('  ' + url);
-    console.log('==================================================');
-    console.log('');
-  }
-
-  const stop = startQuickTunnel(exePath, port, { onReady: printPublicUrl });
-  const interrupt = () => process.exit(0);
-  process.once('exit', stop);
-  process.once('SIGINT', interrupt);
-  server.once('close', () => {
-    process.off('exit', stop);
-    process.off('SIGINT', interrupt);
-    stop();
-  });
 }
 
 function configureIdentity(root, enableLeagues=true, skinRoot) {
@@ -419,11 +404,20 @@ async function startServer(port = PORT, dataRoot = path.join(__dirname, 'data'),
   console.log('  正在生成公网地址，请等待...');
   console.log('');
 
-  startTunnel(port);
+  const relay=require('./routes').startRoutes({port,exe:findCloudflared(),secret:routes.secret,update(info){
+    routes.update(info);
+    if(info.url!==server.inviteUrl){
+      server.inviteUrl=info.url;
+      console.log(info.url?'  公网邀请 '+info.url:'  正在检测公网线路，局域网可正常使用');
+    }
+  }});
+  process.once('exit',relay.stop);
+  process.once('SIGINT',()=>process.exit());
+  server.once('close',relay.stop);
 }
 
 if (require.main === module) startServer().catch(error => {
   console.error('服务器未启动：' + error.message);
   process.exitCode = 1;
 });
-module.exports = { server, wss, access, roomManager, rooms, configureIdentity, getLocalIPs, startServer };
+module.exports = { server, wss, access, roomManager, rooms, configureIdentity, getLocalIPs, routes, startServer };

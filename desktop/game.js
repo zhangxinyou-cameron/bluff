@@ -1,6 +1,6 @@
 const path=require('node:path');
 const {once}=require('node:events');
-const {server,wss,rooms,access,configureIdentity,getLocalIPs}=require('../server');
+const {server,wss,rooms,access,configureIdentity,getLocalIPs,routes}=require('../server');
 const {Storage}=require('./storage');
 const {writeRecord}=require('../local-store');
 process.on('disconnect',()=>process.exit());
@@ -23,9 +23,10 @@ process.once('message',async ({home,record,port,leagues,local})=>{
         port=0;
       }
     }
-    process.send({port:server.address().port,ips:local?[]:getLocalIPs().map(item=>item.ip)});
+    process.send({secret:routes.secret,port:server.address().port,ips:local?[]:getLocalIPs().map(item=>item.ip)});
     setInterval(()=>process.send({players:wss.clients.size,rooms:rooms.size}),1500);
     process.on('message',msg=>{
+      if(msg?.routes){routes.update(msg.routes);return;}
       if(msg==='stop'){
         for(const ws of wss.clients)ws.terminate();
         server.close(()=>process.exit());

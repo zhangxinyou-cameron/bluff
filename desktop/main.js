@@ -53,7 +53,12 @@ async function launch(){
     try{fs.writeFileSync(lock,owner,{flag:'wx',mode:0o600});}
     catch(e){
       if(e.code!=='EEXIST')throw e;
-      const old=JSON.parse(fs.readFileSync(lock,'utf8'));
+      let raw=fs.readFileSync(lock,'utf8');
+      for(let i=0;!raw&&i<20;i++){
+        await new Promise(resolve=>setTimeout(resolve,25));
+        raw=fs.readFileSync(lock,'utf8');
+      }
+      const old=JSON.parse(raw);
       try{process.kill(old.pid,0);}
       catch(err){
         if(err.code!=='ESRCH')throw err;

@@ -53,7 +53,7 @@ test('launcher isolation, duplicate launch, occupied port, live export, restart 
   const lock=path.join(base,'panel.json');
   let pid;
   try{
-    for(let i=0;i<120&&!fs.existsSync(lock);i++)await wait(100);
+    for(let i=0;i<120&&(!fs.existsSync(lock)||!fs.statSync(lock).size);i++)await wait(100);
     const owner=JSON.parse(fs.readFileSync(lock));pid=owner.pid;
     const {origin,hash}=new URL(owner.url);
     const api=(cmd,body={},from=origin)=>fetch(origin+'/'+cmd,{method:'POST',

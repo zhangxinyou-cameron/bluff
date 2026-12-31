@@ -965,7 +965,7 @@ function handleClientMessage(data) {
 
 function tableInviteUrl() {
   const path=lobbyLeague?.id?'/?leagueMatch='+encodeURIComponent(lobbyLeague.id):'/#room='+roomCode;
-  return window.location.origin+path;
+  return (window.riverInvite||window.location.origin)+path;
 }
 
 async function copyTableInvite() {

@@ -4,7 +4,7 @@ const {fork}=require('node:child_process');
 const {once}=require('node:events');
 const {passwordRecord}=require('../access');
 const {writeRecord}=require('../local-store');
-const {startQuickTunnel}=require('../tunnel');
+const {startRoutes}=require('../routes');
 const {Storage,read,day}=require('./storage');
 const {root,tunnel,open,shortcuts}=require('./system');
 const {version}=require('../package.json');
@@ -30,36 +30,29 @@ function controller(home){
   const save=()=>writeRecord(home,'settings',{...config,version});
   save();
   const blank=()=>({port:0,players:0,rooms:0,ips:[],url:'',network:'未开启',started:0});
-  let game,stopTunnel,busy=false,state=blank(),qr='';
+  let game,secret,stopTunnel,busy=false,state=blank(),qr='';
   function disconnect(){
-    stopTunnel?.();
+    stopTunnel?.stop();
     stopTunnel=null;
     state.url=qr='';
     state.network='未开启';
   }
-  function connect(){
-    disconnect();
-    state.network='连接中';
-    if(!fs.existsSync(tunnel)){
-      log(state.network='缺少 cloudflared，请重新解压完整发行包');
-      return;
-    }
-    stopTunnel=startQuickTunnel(tunnel,state.port,{
-      log(msg){
-        state.url=qr='';
-        if(!msg.includes('cloudflared:'))state.network=msg.trim();
-        log(msg);
-      },
-      onReady(url){
-        const code=require('qrcode-generator')(0,'M');
-        code.addData(url);
-        code.make();
-        qr=code.createSvgTag(5,20);
-        state.url=url;
-        state.network='公网已连接';
-        log('已连接公网，邀请链接已刷新');
-      }
-    });
+function connect(){
+    if(stopTunnel){stopTunnel.refresh();return;}
+    state.network='正在验证公网线路';
+    stopTunnel=startRoutes({port:state.port,secret,exe:tunnel,log,update(info){
+      if(!game?.connected)return;
+      state.lines=info.lines;
+      game.send({routes:info});
+      const line=info.lines.find(l=>l.url&&l.url===info.url);
+      state.network=line?'公网已连接 · '+line.name:'暂无可用线路，正在重试';
+      if(state.url===info.url)return;
+      state.url=info.url;qr='';
+      if(!state.url){log(state.network);return;}
+      const code=require('qrcode-generator')(0,'M');
+      code.addData(state.url);code.make();qr=code.createSvgTag(5,20);
+      log('邀请线路已切换至 '+line.name);
+    }});
   }
   async function start(input){
     if(typeof input.password!=='string'||!input.password.trim()||input.password.length<8||input.password.length>128)
@@ -91,6 +84,7 @@ function controller(home){
         if(msg.error){reject(Error(msg.error));return;}
         if(msg.backup||msg.backupError){log(msg.backup||msg.backupError);return;}
         if(msg.port){
+          secret=msg.secret;delete msg.secret;
           clearTimeout(timeout);
           state.started=Date.now();
           log('游戏服务已启动，端口 '+msg.port+(msg.port!==config.port?'（原端口不可用，已自动切换）':''));
@@ -141,7 +135,8 @@ function controller(home){
         await closed;
         return '已停服';
       }
-      if(cmd==='reconnect'&&state.port&&!config.local){config.public=true;connect();return '正在重新申请公网地址';}
+      if(cmd==='switch'&&stopTunnel){stopTunnel.select(input.name);return '已更新邀请线路，牌桌将在手间切换';}
+      if(cmd==='reconnect'&&state.port&&!config.local){config.public=true;connect();return '正在检测线路';}
       if(cmd==='backup')return '已导出到 backups / '+await backup('export');
       if(cmd==='restore'&&!game&&input.confirm===true){
         const source=input.id&&store.list().includes(input.id)?path.join(store.backups,input.id):input.source;

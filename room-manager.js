@@ -117,7 +117,8 @@ class RoomManager {
     }
     if(ws.roomCode&&ws.roomCode!==code){send(ws,{type:'error',message:'请先离开原房间'});return;}
     const resumed=!!data.resumeToken;
-    const keepReady=!rejoined&&(person.connected||this.isReconnecting(person));
+    const keepReady=!rejoined&&(!!room.networkHold||person.connected||this.isReconnecting(person));
+    room.networkHold?.waiting.delete(person.id);
     person.connected=true;person.offlineAt=0;person.reconnectUntil=0;
     person.ready=person.id===0||keepReady&&person.ready;
     if(typeof data.clientId==='string'&&/^[a-zA-Z0-9-]{16,100}$/.test(data.clientId))person.clientId=data.clientId;
@@ -160,7 +161,7 @@ class RoomManager {
   }
   snapshot(room,ws,allowDelta=false){
     if(ws.readyState!==1)return;
-    const now=Date.now();
+    const now=room.networkHold?.at??Date.now();
     this.revealRunoutHistory(room,now);
     const presentation=room.presentation?.timeline&&now>=room.blockedUntil?null:room.presentation;
     // A long absence only needs the current window. Scrolling never rewinds this cursor.
@@ -170,10 +171,10 @@ class RoomManager {
       :this.historyEvents(room,ws.uid,cursor);
     if(events.length)ws.eventCursor=events.at(-1).id;
     const hand=room.latestCollectableHand;
-    const state={type:'snapshot',version:room.version,serverTime:now,roomCode:room.code,seatId:ws.seatId,isHost:ws.seatId===0,
+    const state={type:'snapshot',version:room.version,serverTime:Date.now(),roomCode:room.code,seatId:ws.seatId,isHost:ws.seatId===0,
       commandSeq:room.people.get(ws.seatId)?.commandSeq||0,settings:room.settings,maxPlayers:room.maxPlayers,aiSlots:room.aiSlots,
       seats:Array.from({length:room.game?TABLE_LIMIT:Math.max(...room.people.keys())+1},(_,id)=>{const p=room.people.get(id);return p&&!p.retired?{id:'player-'+id,name:p.name,avatar:p.avatar,isHost:id===0,ready:p.ready,connected:p.connected}:null;}),
-      game:this.serialize(room,ws.seatId,now),presentation,interactiveAt:room.blockedUntil,turnDeadline:this.turnDeadline(room),paused:room.paused,
+      game:this.serialize(room,ws.seatId,now),presentation,interactiveAt:room.blockedUntil,turnDeadline:this.turnDeadline(room),paused:!!room.networkHold||room.paused,networkHold:room.networkHold?{at:room.networkHold.at,waiting:room.networkHold.waiting.size,resumeAt:room.networkHold.resumeAt}:null,
       league:room.leagueMatch?{id:room.leagueMatch.id,code:room.leagueMatch.leagueCode,name:room.leagueMatch.name}:null,
       waiting:room.game?null:this.waitingStatus(room),
       reconnectingPlayers:room.game?.phase==='hand_over'?this.waitingForReconnect(room,now).map(person=>person.name):[],
@@ -190,7 +191,7 @@ class RoomManager {
     const packet=delta&&JSON.stringify(delta);
     ws.send(packet&&packet.length<full.length?packet:full);
   }
-  publish(room){this.revealRunoutHistory(room);this.removeRetiredBots(room);this.updateReport(room);room.version++;room.lastActivity=Date.now();for(const ws of this.connections.get(room.code)?.values()||[])this.snapshot(room,ws,true);}
+  publish(room){if(!room.networkHold){this.revealRunoutHistory(room);this.removeRetiredBots(room);this.updateReport(room);}room.version++;room.lastActivity=Date.now();for(const ws of this.connections.get(room.code)?.values()||[])this.snapshot(room,ws,true);}
   updateReport(room){
     if(!room.statistics||room.reportId||room.game?.phase!=='tournament_over'||Date.now()<room.blockedUntil||Date.now()<(room.reportRetryAt||0))return;
     try{this.check(room);this.stats.settleHand(room);this.stats.finish(room);room.reportError=false;}
@@ -250,6 +251,7 @@ class RoomManager {
   }
   command(room,person,data){
     const g=room.game,fail=message=>({ok:false,message});
+    if(room.networkHold)return fail('切换线路中，牌局已暂停');
     if(room.paused)return fail('系统已暂停牌局，请联系房主检查');
     if(['state','result','gameStart','nextHand','finishSession'].includes(data.type))return fail('不能修改服务器牌局状态');
     const extra=this.extraCommand(room,person,data);if(extra!==undefined)return extra;
@@ -365,7 +367,7 @@ class RoomManager {
   }
   tryStart(room){
     this.removeRetiredBots(room);
-    if(room.game?.phase==='hand_over'&&!room.paused&&Date.now()>=room.blockedUntil&&!room.runoutHistory&&
+    if(room.game?.phase==='hand_over'&&!room.networkHold&&!room.paused&&Date.now()>=room.blockedUntil&&!room.runoutHistory&&
       !this.finished(room)&&E.allConfirmed(room.game)&&!this.waitingForReconnect(room).length)this.start(room);
   }
   pace(room,kind,fromCards,duration){
@@ -425,6 +427,7 @@ class RoomManager {
     }else this.recordPayouts(room,payouts);
   }
   revealRunoutHistory(room,now=Date.now()){
+    if(room.networkHold)return;
     const pending=room.runoutHistory;
     if(!pending)return;
     const {timeline,boards}=pending,elapsed=now-pending.startedAt;
@@ -459,6 +462,11 @@ class RoomManager {
     if(permanent&&ws.seatId===0&&!person.uid){this.closeRoom(room.code,'房主已离开，房间已关闭');return;}
     const p=room.game?.players.find(p=>p.id===ws.seatId);
     if(p)p.connected=false;
+    if(!permanent&&person.routeUrl&&room.game){
+      const peers=[...room.people.values()].filter(other=>other.routeUrl===person.routeUrl&&!other.retired);
+      if(!peers.some(other=>other.connected)&&peers.filter(other=>other.offlineAt>=person.offlineAt-5000).length>=2)
+        this.protectRoute(person.routeUrl,room);
+    }
     if(permanent){person.ready=false;person.retired=true;if(room.game)this.disconnectPlayer(room,person.id);else if(person.id!==0)room.people.delete(person.id);}
     this.event(room,'system',`${person.name} ${permanent?'已离桌':'暂时断线，席位保留30分钟，回来可恢复'}`);
     if(room.game?.phase==='hand_over')this.tryStart(room);
@@ -528,11 +536,47 @@ class RoomManager {
     }
     this.publish(room);
   }
+protectRoute(url,onlyRoom){
+    const now=Date.now();
+    for(const room of this.games.values()){
+      if((onlyRoom&&room!==onlyRoom)||!room.game||room.game.phase==='tournament_over'||room.paused)continue;
+      const affected=[...room.people.values()].filter(p=>p.routeUrl===url&&!p.retired&&
+        (p.connected||p.offlineAt>now-25000));
+      if(!affected.length)continue;
+      const hold=room.networkHold??={at:now,waiting:new Set(),resumeAt:0};
+      for(const p of affected)hold.waiting.add(p.id);
+      hold.resumeAt=0;
+      this.publish(room);
+    }
+  }
+  checkHold(room,now){
+    const hold=room.networkHold;
+    if(!hold)return false;
+    if(!hold.resumeAt&&(!hold.waiting.size||now-hold.at>=45000)){
+      hold.resumeAt=now+3000;
+      this.publish(room);
+    }
+    if(!hold.resumeAt||now<hold.resumeAt)return true;
+    const delay=now-hold.at,g=room.game;
+    for(const field of ['deadline','blockedUntil','aiDue'])if(room[field])room[field]+=delay;
+    if(room.presentation){room.presentation.startedAt+=delay;room.presentation.until+=delay;}
+    if(room.runoutHistory)room.runoutHistory.startedAt+=delay;
+    if(g?.runoutVote)g.runoutVote.expiresAt+=delay;
+    for(const r of g?.peekRequests||[])if(r.status==='pending')r.expiresAt+=delay;
+    for(const p of room.people.values())if(!p.connected){
+      if(p.reconnectUntil)p.reconnectUntil+=now-Math.max(hold.at,p.offlineAt);
+      if(p.offlineAt)p.offlineAt+=now-Math.max(hold.at,p.offlineAt);
+    }
+    delete room.networkHold;
+    this.tryStart(room);this.publish(room);
+    return true;
+  }
   tick(){
     const now=Date.now();
     for(const room of this.games.values()){
       try{
         const g=room.game;
+        if(this.checkHold(room,now))continue;
         this.expireReconnectGrace(room,now);
         let expired=false;for(const r of g?.peekRequests||[])if(r.status==='pending'&&now>=r.expiresAt){r.status='expired';expired=true;}if(expired)this.publish(room);
         for(const p of room.people.values())if(!p.connected&&!p.retired&&p.offlineAt&&now-p.offlineAt>this.timing.reserve){p.retired=true;if(g)this.disconnectPlayer(room,p.id);this.publish(room);}

@@ -1,6 +1,6 @@
 {
   "name": "bluff-private-poker",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "description": "THE RIVER 3D 私人德扑牌桌，支持 2—8 人公网联机与概率人机",
   "main": "server.js",
